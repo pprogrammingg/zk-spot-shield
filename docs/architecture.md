@@ -178,7 +178,7 @@ database.
 Invoice-bound journals change the SP1 public values and verifying key. The
 committed fixture proof is legacy and cannot fulfill these quotes. A new guest
 proof and on-chain `vkey_hash` rotation are required before enabling this flow
-on Devnet; see [invoice-bound 402 design](../notes/invoice-bound-402.md).
+on Devnet; see [invoice-bound 402 design](https://github.com/pprogrammingg/zk-spot-shield/blob/main/notes/invoice-bound-402.md).
 
 ```mermaid
 sequenceDiagram
