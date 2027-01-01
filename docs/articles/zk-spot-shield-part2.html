@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>Private Agentic Payments on Solana — Part 2: Bro, That Is My Merkle Slot... your root's stale!</title>
+  <meta name="description" content="Part 2: why a single-user Merkle tree breaks when more users arrive, and what has to change so many users can deposit and spend private notes at the same time." />
+  <meta name="author" content="pprogrammingg" />
+  <link rel="canonical" href="https://pprogrammingg.github.io/zk-spot-shield/articles/zk-spot-shield-part2.html" />
+
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="ZK Spot Shield" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:title" content="Private Agentic Payments on Solana — Part 2: Bro, That Is My Merkle Slot... your root's stale!" />
+  <meta property="og:description" content="Why a single-user Merkle tree breaks when more users arrive, and what has to change." />
+  <meta property="og:url" content="https://pprogrammingg.github.io/zk-spot-shield/articles/zk-spot-shield-part2.html" />
+  <meta property="og:image" content="https://pprogrammingg.github.io/zk-spot-shield/articles/assets/same_slot_grab.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1672" />
+  <meta property="og:image:height" content="941" />
+  <meta property="og:image:alt" content="Two users grab the same empty basket on a Merkle tree — zk-spot-shield Part 2" />
+  <meta property="article:author" content="pprogrammingg" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Private Agentic Payments on Solana — Part 2: Bro, That Is My Merkle Slot..." />
+  <meta name="twitter:description" content="Two users, one open Merkle slot. What has to change so many users can spend private notes at once." />
+  <meta name="twitter:image" content="https://pprogrammingg.github.io/zk-spot-shield/articles/assets/same_slot_grab.png" />
+  <meta name="twitter:image:alt" content="Two users grab the same empty basket on a Merkle tree — zk-spot-shield Part 2" />
+  <style>
+    :root {
+      --bg: #f7f6f2;
+      --ink: #1a1a1a;
+      --muted: #5c5c5c;
+      --card: #ffffff;
+      --line: #e2e0d8;
+      --accent: #174b43;
+      --code-bg: #1e2430;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+      font-size: 1.05rem;
+    }
+    .wrap {
+      max-width: 44rem;
+      margin: 0 auto;
+      padding: 2.5rem 1.25rem 4rem;
+    }
+    h1 {
+      font-size: clamp(1.75rem, 4vw, 2.35rem);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      margin: 0 0 0.5rem;
+    }
+    h2 {
+      font-size: 1.45rem;
+      margin: 2.25rem 0 0.75rem;
+      letter-spacing: -0.015em;
+    }
+    h3 { font-size: 1.1rem; margin: 1.5rem 0 0.5rem; }
+    .lede { color: var(--muted); font-style: italic; margin-bottom: 1rem; }
+    a { color: var(--accent); }
+    hr { border: none; border-top: 1px solid var(--line); margin: 1.75rem 0; }
+    ul, ol { padding-left: 1.35rem; }
+    li { margin: 0.35rem 0; }
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88rem;
+    }
+    pre {
+      background: var(--code-bg);
+      color: #e8eef7;
+      padding: 1rem 1.1rem;
+      border-radius: 8px;
+      overflow-x: auto;
+    }
+    .toc {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      margin: 1.25rem 0 1.75rem;
+    }
+    .toc ol { margin: 0.4rem 0 0; }
+    .hero {
+      margin: 1.25rem 0 1.5rem;
+    }
+    .hero img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+  </style>
+</head>
+<body>
+  <article class="wrap">
+    <h1>Bro, That Is My Merkle Slot...Your Root's Stale!</h1>
+    <p class="lede">Part 2 of 3. Repo: <a href="https://github.com/pprogrammingg/zk-spot-shield">zk-spot-shield</a>. Continues from <a href="zk-spot-shield-part1.html">Part 1</a>.</p>
+    <figure class="hero">
+      <img
+        src="assets/same_slot_grab.png"
+        alt="Two users, one in red and one in blue, grab the same empty basket hanging from a Merkle tree while the other baskets already hold notes"
+        width="1672"
+        height="941"
+      />
+    </figure>
+
+    <nav class="toc" aria-label="Table of contents">
+      <strong>Table of contents</strong>
+      <ol>
+        <li><a href="#single-user">Where Part 1 left us</a></li>
+        <li><a href="#limitations">Limitations of the current design</a></li>
+        <li><a href="#what-changes">What has to change</a></li>
+      </ol>
+    </nav>
+
+    <hr />
+
+    <h2 id="single-user">Where Part 1 left us</h2>
+    <p>So far in <a href="zk-spot-shield-part1.html">Part 1</a>, a single user can spend shielded <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#note" target="_blank" rel="noopener">notes</a> by providing our <a href="https://github.com/pprogrammingg/zk-spot-shield/blob/main/zk-circuit/guest/src/main.rs">ZK guest program</a> inputs such as:</p>
+    <pre>secret        # note secret: random per note, kept on the client
+user_address
+balance
+requested_swap_amount
+asset_id_mint
+expected_root
+merkle_path   # 20 siblings + left/right flags</pre>
+    <p>However, this design is ill-suited when the app scales beyond one user.</p>
+    <p>Remember, one of the inputs to the <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#guest" target="_blank" rel="noopener">guest</a> is the <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#merkle-path" target="_blank" rel="noopener">Merkle path</a>, and this Merkle tree is used to prove the following:</p>
+    <ol>
+      <li><strong>The app issued the note:</strong> to prove a note is real (a member of the app's note set) without putting every note on-chain</li>
+      <li><strong>One root to rule them all:</strong> one short <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#merkle-root" target="_blank" rel="noopener">root</a> on-chain stands in for every note, keeping storage tiny</li>
+    </ol>
+    <p>All of a sudden, we have to think about how an open slot in a Merkle path can be provided so two or more random users do not accidentally try to reserve the same open slot.</p>
+
+    <h2 id="limitations">Limitations of the current design</h2>
+    <p>Each point below lines up with the same number in the next section.</p>
+    <ol>
+      <li><strong>The client picks its own slot:</strong> when a note is inserted, the agent gives it the next <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#leaf-index" target="_blank" rel="noopener">index</a> from its own local list. That only works while it is the only user. Two agents would each hand out slot 123, and nothing on-chain says who is right.</li>
+      <li><strong>An <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#protocol-admin" target="_blank" rel="noopener">admin wallet</a> registers every root:</strong> after each deposit or <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#change-note" target="_blank" rel="noopener">change note</a>, one wallet computes the new root off-chain and registers it. Until it does, the new note cannot be spent, and everyone has to trust that wallet to register honest roots. Each root also becomes <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#cleanfundsroot" target="_blank" rel="noopener">its own on-chain account</a>, paid for in <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#rent-exempt-deposit" target="_blank" rel="noopener">rent</a>.</li>
+      <li><strong>Each client holds its own copy of the tree:</strong> the only record of the <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#leaf" target="_blank" rel="noopener">leaf</a> order is a file on the agent's machine. The on-chain <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#depositleafaccount" target="_blank" rel="noopener">leaf accounts</a> have no position number, so nobody else can rebuild the same tree, and a second user's copy would simply be missing the first user's leaves.</li>
+      <li><strong>Roots pile up and never expire:</strong> every registered root stays valid forever, one account each. The cost grows with every insert, and a wrong root can never be removed. Keeping only the latest root instead would be worse: any insert during someone's minute-long prove would make their proof stale.</li>
+      <li><strong>The agent assumes it is alone:</strong> one wallet is both the user and the admin, and its state file assumes every insert in the tree is its own. It never syncs other users' leaves before proving.</li>
+    </ol>
+
+    <h2 id="what-changes">What has to change</h2>
+    <p>For these reasons, the following has to change about our design:</p>
+    <ol>
+      <li><strong>The on-chain program now hands out the next available Merkle slot index and is responsible for incrementing it:</strong> an on-chain counter gives every new leaf (deposit or change note) the next index, so two users can never land on the same slot. The chain decides the order, not the client.
+        <ul>
+          <li><strong>What if the transaction fails?</strong> Nothing is skipped or left empty. A slot is assigned while a transaction <em>runs</em>, not when it is sent, and Solana runs transactions that write the same account one after another, never overlapping. Each one either fully commits or is fully rolled back before the next starts. So if Ali's deposit fails, the counter never moved, and Hasan's deposit, running right after, gets that same slot. (If Ali cannot even pay the fee, his transaction is rejected before it runs at all.) Nobody waits on anyone's confirmation: the two run microseconds apart in the same block, and each client learns its index from the event once its transaction lands.</li>
+        </ul>
+      </li>
+      <li><strong>During the deposit flow or the change-note flow, the program computes the root.</strong> On every insert it updates the root itself, instead of an admin wallet registering each new root. It only keeps a <strong><a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#frontier" target="_blank" rel="noopener">frontier</a></strong>: at each of the 20 levels, the latest left-hand node still waiting for its right partner. The new leaf is hashed with those (or with <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#zero-hash" target="_blank" rel="noopener">empty-subtree hashes</a>) on the way up, so 20 stored hashes are enough to compute every new root.</li>
+      <li><strong>During spending of a note (settle), any client should be able to build the global tree snapshot.</strong> Previously, each client held its own version of the tree and open slots; however, in a multi-user environment this won't work. During each spend, users need to know the latest snapshot of the tree. As such, clients fetch the ordered leaves from on-chain leaf accounts or an indexer right before spending, for two reasons:
+        <ul>
+          <li><strong>Your path goes stale:</strong> when your note was inserted, the slots to its right were empty. As other users fill them, your siblings and the root change. The guest must climb from your leaf to exactly a root the chain still knows, so the path has to be rebuilt against the current tree.</li>
+          <li><strong>Fetch everything, reveal nothing:</strong> you only need 20 siblings, but asking for "the siblings of slot 123" tells the indexer which note you are about to spend. Downloading all leaves (or large ranges) and computing the path locally gives nothing away.</li>
+        </ul>
+      </li>
+      <li><strong>The chain keeps a <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#root-history" target="_blank" rel="noopener">root history</a>, so recent roots stay valid.</strong> The client rebuilds the snapshot, takes its root R, and hands R with its path to the <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#prover-vs-verifier" target="_blank" rel="noopener">prover</a>. Between fetching the snapshot and the settle landing, proving takes about a minute, and other users may insert in the meantime, moving the chain's root past R. The program stores the last ~100 roots on-chain in a <strong>root history</strong> (also called known roots), and settle accepts any root in it, so the proof against R still lands. The program only checks that R is a recent root; it never sees your path.</li>
+      <li><strong>Each user keeps their own notes.</strong> Every agent has its own note store, resyncs the tree right before proving, and retries if its root has become too old. <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#nullifier" target="_blank" rel="noopener">Nullifiers</a> still block double-spends.</li>
+    </ol>
+
+  </article>
+</body>
+</html>
