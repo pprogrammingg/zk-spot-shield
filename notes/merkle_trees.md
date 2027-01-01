@@ -1,4 +1,4 @@
-# Merkle trees (happy-path tests)
+# Merkle tree fixture: empty depth-20 inclusion path
 
 How the **empty depth-20 tree** works in this repo’s fixtures, and why tests use it instead of a hand-built multi-leaf tree.
 

@@ -34,13 +34,13 @@ The guest is short. It reads `PrivateInputs`, enforces four rules, and commits t
 3. **Membership**: recompute `leaf = Poseidon(secret, user_address, balance)`, then hash up the 20-level path to a root. It must equal `expected_root`, otherwise panic.
 4. **Nullifier**: `Poseidon(secret, leaf, asset_id_mint)`.
 
-If every check passes, the guest commits the journal, including a **change leaf** `Poseidon(secret, user_address, change_amount)` when the remainder is non-zero. If any check fails, the guest panics, and a panicked run cannot produce a valid proof. That is what "fail closed" means here.
+If every check passes, the guest commits the journal, including a **change leaf** `Poseidon(secret, user_address, change_amount)` when the remainder is non-zero and the 16-byte invoice ID for an invoice-bound payment. If any check fails, the guest panics, and a panicked run cannot produce a valid proof. That is what "fail closed" means here.
 
 Fixed-size arrays everywhere (`[u8; 32]`, a `[_; 20]` path) keep the guest free of heap allocation, which keeps the cycle count down.
 
 ## The journal: what the chain will see
 
-The committed happy-path Groth16 fixture is **144 bytes** (spend 100, change 900). Spend-all still encodes **104 bytes** (`change_amount = 0`). There is no recipient pubkey in it yet.
+The committed happy-path Groth16 fixture is **144 bytes** (spend 100, change 900) and uses the legacy layout. Invoice-bound journals append a 16-byte challenge: spend-all encodes **120 bytes**, and spend-with-change encodes **160 bytes**. The guest binds that challenge into the proof; a legacy fixture cannot fulfill an invoice. There is no recipient pubkey in the journal.
 
 | Bytes | Field | Type |
 | --- | --- | --- |
@@ -48,10 +48,12 @@ The committed happy-path Groth16 fixture is **144 bytes** (spend 100, change 900
 | 8..40 | `asset_id_mint` | 32 bytes |
 | 40..72 | `nullifier` | 32 bytes |
 | 72..104 | `merkle_root` | 32 bytes |
-| 104..112 | `change_amount` | little-endian `u64` (144-byte journals only) |
-| 112..144 | `change_leaf` | 32 bytes (144-byte journals only) |
+| 104..112 | `change_amount` | little-endian `u64` (144-/160-byte journals) |
+| 112..144 | `change_leaf` | 32 bytes (144-/160-byte journals) |
+| 104..120 | `invoice_id` | 16 bytes (120-byte spend-all journal) |
+| 144..160 | `invoice_id` | 16 bytes (160-byte journal with change) |
 
-`PublicOutputs::from_journal_bytes` accepts 104 or 144 bytes and rejects any other length. A 144-byte journal with `change_amount > 0` and an all-zero `change_leaf` is rejected. Groth16 public inputs **are** those journal bytes (hashed), so a 104-byte proof cannot verify a 144-byte journal. The current guest `vk.bytes32()` is `0x00435696…c240` (CI pack and Devnet `GlobalConfig`). A live wrap still needs a journal mint that matches the vault.
+`PublicOutputs::from_journal_bytes` accepts legacy lengths 104/144 and invoice-bound lengths 120/160. A journal with `change_amount > 0` and an all-zero `change_leaf` is rejected. Groth16 public inputs **are** those journal bytes (hashed), so changing the layout changes the verifying key. Build and prove the invoice-bound guest, then rotate the on-chain `vkey_hash` before enabling invoice-bound Devnet payments. The committed fixture key `0x00435696…c240` matches only the legacy fixture.
 
 ## `zk-circuit/host`: the driver
 
@@ -70,8 +72,8 @@ Remote proofs of the same toy happy-path input:
 
 | Pack | Journal | `vk.bytes32()` | Use |
 | --- | --- | --- | --- |
-| `zk-circuit/fixtures/happy/` | 144 bytes | `0x00435696...c240` | CI Groth16 / `VKEY_HASH` (spend 100 / change 900) |
-| Live wrap (`sp1-artifacts/`, gitignored) | 104 or 144 | same `0x00435696...c240` (same ELF) | Devnet settle; journal mint must match the vault |
+| `zk-circuit/fixtures/happy/` | 144 bytes | `0x00435696...c240` | CI Groth16 / legacy `VKEY_HASH` (spend 100 / change 900) |
+| Live invoice-bound wrap (`sp1-artifacts/`, gitignored) | 160 (guest commits every field) | `0x0026fbe3...dca1` | Invoice 402 settle; journal mint must match the vault. Active Devnet `GlobalConfig` holds this key |
 
 Each pack has `groth16.bin` (356 bytes), `journal.bin`, and `vkey.bytes32.txt`. Tests read these bytes instead of proving again. That keeps CI offline, free, and deterministic. The bytes come from toy test values, not real funds.
 

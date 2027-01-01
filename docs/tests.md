@@ -4,7 +4,7 @@
 | --- | --- | --- | --- |
 | Program unit tests | `cargo test -p zk_spot_shield --lib` | Account sizes, PDA seeds | Yes |
 | Circuit I/O tests | `cargo test -p zk-circuit-io --lib` | Poseidon, Merkle, recorded journal and proof | Yes |
-| Client / relayer | `cargo test -p client --lib` and `cargo test -p zk-spot-shield-relayer --lib` | Compute budget, fee payer dry-run, HTTP 402 | Relayer yes |
+| Client / relayer | `cargo test -p client --lib` and `cargo test -p zk-spot-shield-relayer --lib` | Compute budget, fee payer dry-run, invoice-bound HTTP 402, confirmed-settle parsing, replay rejection, SQLite durability and retry behavior | Relayer yes |
 | Program integration | `anchor build` + LiteSVM | Deposit and vault-only settle against a `.so` | Yes |
 | SDK / UI | `cd sdk && npm test` / `cd ui && npm test` | Journal decode, settle encoding, RPC fallback, agent HELP/store/witness | Local |
 | Host tests | `cargo test -p zk-circuit-host --lib` | Fixture matches inputs; forged path rejected | Local only |
@@ -22,7 +22,7 @@ Toy note: secret of all `0x01`, address of all `0x02`, mint of all `0x03`, balan
 | Root | `0x1aa60d6eb3b8b764ce14a2d49f45e3732bee6ddd962709eb3d26fdbcd814f354` |
 | Nullifier | `0x1023e6c76d8f6adae4f07e565b323cd2e94fb547fe4c413c83664eb28314f8bd` |
 
-Journal (`fixtures/happy/journal.bin`): amount `100`, mint `0x03…03`, that nullifier, that root, remainder `900` plus `change_leaf`. **144 bytes**. Native `public_outputs_from_private` checks spend 100 / change 900 and rejects an underfunded spend. Spend-all still encodes 104 bytes (`change_amount = 0`).
+Journal (`fixtures/happy/journal.bin`): amount `100`, mint `0x03…03`, that nullifier, that root, remainder `900` plus `change_leaf`. **144 bytes**. This committed fixture uses the legacy layout and cannot fulfill an invoice-bound quote. Invoice-bound journals append a 16-byte invoice ID: spend-all is 120 bytes, and spend-with-change is 160 bytes. Native `public_outputs_from_private` checks spend 100 / change 900 and rejects an underfunded spend. Legacy spend-all still encodes 104 bytes (`change_amount = 0`).
 
 `happy_fixture_journal_matches_happy_path_inputs` (host) and `happy_journal_matches_io_hashes` (io) check the recorded journal matches these inputs.
 
@@ -37,4 +37,4 @@ Leaf is unchanged. Forged path hashes to `0x1c7dd2b9b071543a5d2c1b5495b82726453a
 
 If the test recomputed `expected_root` from the forged path, path and root would agree and the guest would accept. The root must stay the real one.
 
-Empty-tree path construction: [`further_explanations/merkle_trees.md`](https://github.com/pprogrammingg/zk-spot-shield/blob/main/further_explanations/merkle_trees.md).
+Empty-tree path construction: [Merkle tree fixture notes](https://github.com/pprogrammingg/zk-spot-shield/blob/main/notes/merkle_trees.md).

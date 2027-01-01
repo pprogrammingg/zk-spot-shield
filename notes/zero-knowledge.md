@@ -1,4 +1,4 @@
-# Zero-knowledge notes
+# Zero-knowledge stack and alternatives
 
 How the proving stack fits this repo. Protocol terms (journal, vkey, nullifier) live in `docs/glossary.md`.
 

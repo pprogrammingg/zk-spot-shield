@@ -78,6 +78,12 @@ Each instruction declares **only the accounts that call needs**. Solana only pas
 
 SDK and UI call these same instructions. Default settle uses the committed happy-path fixtures.
 
+The active Devnet deployment initializes Token A as Circle Devnet USDC
+(`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`, classic SPL Token, 6 decimals).
+The program's one-time `set_vault_mints` instruction remains generic; the
+Devnet setup script validates this configured mint and never attempts to mint
+USDC. Users must fund their own USDC ATA through [Circle's faucet](https://faucet.circle.com/).
+
 ### Settle today (vault-only 1:1)
 
 1. Reject if paused.

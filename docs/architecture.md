@@ -61,11 +61,11 @@ Each phase is a separate diagram so GitHub Pages can render them.
 
 | Phase | Steps | Status |
 | --- | --- | --- |
-| **A** Connect | 1 to 3 | Built (`ui/` + SDK). Localnet | Devnet toggle (`?cluster=`). Localnet demo pack is the 144-byte happy proof. Both clusters poll the agent (`GET /status`, 4s, no RPC) for ATAs and teal notes. Vault/user balances poll Solana (Devnet 15s / localnet 8s). Agent syncs nullifiers at boot, before buy, and every 60s. A buy in flight paints the chosen note orange (**Locked for Spending ....**); spent notes grey out. UI balances are on-chain whole units. UI deposit, **Swap Non-Shielded**, shielded buy, and collapsed **Admin** (mint A / deposit B) POST to the agent loopback (`127.0.0.1:8790`), not the relayer |
+| **A** Connect | 1 to 3 | Built (`ui/` + SDK). Localnet | Devnet toggle (`?cluster=`). Localnet demo pack is the 144-byte happy proof. Both clusters poll the agent (`GET /status`, 4s, no RPC) for ATAs and teal notes. Vault/user balances poll Solana (Devnet 15s / localnet 8s). Agent syncs nullifiers at boot, before buy, and every 60s. A buy in flight paints the chosen note orange (**Locked for Spending ....**); spent notes grey out. UI balances are on-chain whole units. UI deposit, **Swap Non-Shielded**, shielded buy, and collapsed **Admin** (deposit B; mint A on localnet only) POST to the agent loopback (`127.0.0.1:8790`), not the relayer |
 | **B** Deposit | 4 to 12 | Built on-chain; hosted indexer later |
 | **C** Prove | 13 to 19 | Built |
 | **D** Settle | 20 to 28 | Built: vault-only; fee payer may be a relayer |
-| **E** Leftovers | 30 to 33 | Change notes + encrypted backup + unlink depositor from the leaf PDA; prove treasury still later. Relayer is the 402 merchant: shielded unlock=nullifier; public unlock=wallet (`POST /402/pay-public`) |
+| **E** Leftovers | 30 to 33 | Change notes + encrypted backup + unlink depositor from the leaf PDA; prove treasury still later. Shielded 402 quotes are invoice-bound and fulfilled only after a confirmed settle; resource receipt is the nullifier. Public unlock remains wallet-based (`POST /402/pay-public`) |
 
 ---
 
@@ -162,6 +162,24 @@ sequenceDiagram
 
 Fee-payer settle already works in phase D (self-submit or relayer). Change notes, encrypted backup, and omitting the depositor from the leaf PDA are in the client/circuit/program. The toy Groth16 pack is 144 bytes (spend 100 / keep 900); settle inserts the remainder leaf PDA. Prove-treasury remains later.
 
+### Invoice-bound HTTP 402
+
+The relayer issues a unique 16-byte invoice ID with the quote's amount, mint,
+and expiry. The client includes that ID in the private witness; the guest
+commits it in the public journal. After settle confirms, the client submits only
+the invoice ID and transaction signature. The relayer verifies the successful
+transaction, configured program, journal fields, derived nullifier PDA, and
+on-chain nullifier account before recording fulfillment in SQLite. Retrying the
+same signature returns the durable receipt; a different invoice or replayed
+nullifier is rejected. Configure `RELAYER_RPC`; without it, shielded payment
+claims fail closed. SQLite is single-instance storage unless moved to a shared
+database.
+
+Invoice-bound journals change the SP1 public values and verifying key. The
+committed fixture proof is legacy and cannot fulfill these quotes. A new guest
+proof and on-chain `vkey_hash` rotation are required before enabling this flow
+on Devnet; see [invoice-bound 402 design](../notes/invoice-bound-402.md).
+
 ```mermaid
 sequenceDiagram
  participant Rel as Relayer
@@ -200,3 +218,12 @@ flowchart TB
 The leaf PDA no longer stores a depositor pubkey. The **deposit transaction** still shows signer D and the SPL transfer. Settle hides the secret and leaf index, but the settle transaction still lists **token accounts** and often the fee payer. Default unlink path: deposit from wallet D, pay wallet R.
 
 See [Solana Program](solana-program.md) for accounts, instruction data vs state, and settle scenarios. See [Security](security.md) for the attack table. Folder map: [README](https://github.com/pprogrammingg/zk-spot-shield#repository).
+
+## Devnet token configuration
+
+The active Devnet deployment uses Circle's classic SPL Token USDC mint
+`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` (6 decimals) as Token A.
+Circle controls its mint authority, so the project admin cannot mint it.
+Users must obtain Devnet USDC from [Circle's faucet](https://faucet.circle.com/).
+Token B remains a project-controlled test mint. The previous toy-token
+deployment and its vault remain separate and are not migrated or spent.

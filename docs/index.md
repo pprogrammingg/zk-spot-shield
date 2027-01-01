@@ -32,14 +32,17 @@ The chain learns the trade amount, the token, and the one-time tag. It never lea
 | Circuit, Groth16 fixtures, forged-path reject | Done |
 | Program: config, vault, roots, nullifiers, deposit | Done |
 | Vault-only 1:1 settle (proof → vault pays the other mint) | Done |
-| Relayer fee payer + HTTP 402 demo | The current `/402/pay` is not authenticated payment verification: it accepts a journal matching amount/mint and records its nullifier in memory, without checking a confirmed on-chain settle. Next: bind a unique invoice challenge into the proof/journal and verify the corresponding successful settle on-chain before fulfillment |
+| Relayer fee payer + HTTP 402 demo | `/402/pay` uses a unique invoice challenge committed in the proof journal, verifies a confirmed successful on-chain settle, and records fulfillment durably in SQLite. Enabling invoice-bound Devnet payments still requires a new guest proof and on-chain verifying-key rotation |
 | TypeScript SDK + swap UI | Localnet + Devnet toggle (`?cluster=`). Agent fills ATAs + notes. Human amounts (Devnet 6 decimals). Day 67 Devnet click-through: `notes/devnet.md` |
 | Hidden recipient | Payout ATA may differ from the depositor; deposit tx still on the ledger |
 | Change notes | 144-byte pack (spend 100 / keep 900). Second spend needs an admin root |
 | Encrypted note backup | Done (wipe → restore → localnet settle) |
 | Hide / unlink depositor | Done. Leaf PDA has no depositor pubkey. Settle can pay a different wallet. Deposit tx still on the ledger |
-| Devnet | Live (`74UW…`). UI checklist + E2E Vitest (faucet/mint helpers, done-markers) in `notes/devnet.md` |
+| Devnet | Live on new program `Ft3n…` with Circle USDC Token A; previous toy-token program/vault preserved. Deployment and faucet runbook: `notes/devnet.md` |
 | Extra RPC / IPFS | Parked |
 | Agent 402 → prove → verify → settle | Localnet + Devnet (`cd sdk && npm run agent`). Non-shielded path live. Same-quote 11 A→B in `notes/budgets.md`: public ~1 s / 18k CU vs shielded ~48 s / 295k CU |
+| Solana / Agave compatibility | Upgraded and validated: Anchor 1.2.2, Solana/Agave 4.1.2, platform-tools v1.57/SBPFv3, LiteSVM 0.18.2, host Rust 1.97.1 |
+| Multi-user support | Planned: design and implement Merkle-path support, then simulate two users through the app/terminal using the existing shared vault. Sharding is deferred unless real usage or validator tests show meaningful account contention |
+| Token A | Active Devnet vault configured to Circle Devnet USDC (6 decimals); localnet keeps test mints. Fund from Circle faucet; funded deposit/settle check still needs faucet USDC |
 
 Start with [Architecture](architecture.md) for the flow, [Solana Program](solana-program.md) for accounts and instructions, or [Tests](tests.md) for fixtures.

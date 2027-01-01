@@ -36,7 +36,7 @@ sdk/ TypeScript client
 ui/ swap screen (React)
 ```
 
-Program id (`declare_id!` / localnet / Devnet): `74UW993wrDasAMyBQ53PjHpYLK5vMkWbRRWFZ7kCmM3G`. Deploy record: [`notes/devnet.md`](./notes/devnet.md).
+Program id (`declare_id!` / localnet / Devnet): `Ft3nphDiUCyS1deHnt8v7QbsLTUbRqRSyLnymsV6H5k`. Devnet Token A is Circle Devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`); obtain it from Circle’s faucet, not the admin mint flow. Deploy record: [`notes/devnet.md`](./notes/devnet.md).
 
 ## Measured cost
 
@@ -116,7 +116,7 @@ See [`docs/tests.md`](./docs/tests.md) and `.cursor/rules/05-tests-security.mdc`
 
 ```bash
 cd sdk && npm install && npm test
-cd ../relayer && cargo run -p zk-spot-shield-relayer
+cd ../relayer && RELAYER_RPC=http://127.0.0.1:8899 cargo run -p zk-spot-shield-relayer
 cd ../ui && npm install && npm run dev
 ```
 
@@ -130,6 +130,8 @@ npm run agent
 ```
 
 Wallet is the default fee payer; relayer is optional. Localnet click-through: [`ui/README.md`](./ui/README.md) (`npm run demo:localnet`, then Load localnet demo). Do not run `sdk` `test:e2e` on that validator first — it spends the happy nullifier.
+
+The relayer requires `RELAYER_RPC` to verify shielded payment claims; without it, `/402/pay` fails closed. Invoice records are stored in `target/relayer-invoices.sqlite` by default; set `RELAYER_DB_PATH` to choose another persistent location. Set `RELAYER_PROGRAM_ID` when verifying a non-default deployment.
 
 ## Devnet
 
