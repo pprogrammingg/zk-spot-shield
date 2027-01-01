@@ -39,3 +39,11 @@ Day numbers belong in `roadmap.json`, not in code comments, `docs/`, or `notes/`
 - Mark a feature “planned” after its Day Exit is `[x]`
 - Duplicate the A01–A25 table into the README
 - Put `Day N` in code comments or public docs
+
+## Glossary (`docs/glossary.md`)
+
+- Entries stay **alphabetical within each section** (ignore `**`, backticks, `#[…]`, `{ #… }` when sorting). Insert new terms in place, never at the end.
+- Definitions only: no "planned" / "shipped" status tags.
+- Every term an article links to has an anchor: `**Term**{ #kebab-id }`. Never rename or remove an anchor an article uses.
+- Articles (`docs/articles/*.html`) link the **first prose use** of each glossary term with an absolute URL `https://pprogrammingg.github.io/zk-spot-shield/glossary/#<id>`, `target="_blank" rel="noopener"`. Not in headings, alt text, or Mermaid blocks.
+- After any glossary or article edit, check that every article anchor still exists in the built glossary (`mkdocs build --strict`, then grep each `glossary/#id` for `id="id"`).

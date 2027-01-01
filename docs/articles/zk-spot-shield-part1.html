@@ -284,10 +284,10 @@
     <p>This part shows how <a href="https://github.com/pprogrammingg/zk-spot-shield"><strong>zk-spot-shield</strong></a> does <strong>agentic payments</strong> that:</p>
     <ul>
       <li>Hit and parse a 402 request/response</li>
-      <li>Spend a <strong>private note</strong> backed by real tokens such as USDC (privacy via zero-knowledge proofs)</li>
+      <li>Spend a <strong><a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#note" target="_blank" rel="noopener">private note</a></strong> backed by real tokens such as USDC (privacy via <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#zero-knowledge-proof" target="_blank" rel="noopener">zero-knowledge proofs</a>)</li>
       <li>Settle the payment on <strong>Solana</strong></li>
       <li>Reject <strong>fake notes</strong> and <strong>double-spend</strong></li>
-      <li>Return <strong>change</strong> as another private note</li>
+      <li>Return <strong><a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#change-note" target="_blank" rel="noopener">change</a></strong> as another private note</li>
     </ul>
 
     <hr />
@@ -343,7 +343,7 @@ flowchart TD
     </div>
 
     <p>The agent deposits <strong>Token A</strong> from its wallet into the app vault (this demo pre-mints Token A so the deposit can run).</p>
-    <p>After deposit, a <strong>note</strong> is stored on the client (disk / agent state): secret, balance, mint, and a Poseidon leaf:</p>
+    <p>After deposit, a <strong>note</strong> is stored on the client (disk / agent state): secret, balance, mint, and a <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#poseidon" target="_blank" rel="noopener">Poseidon</a> <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#leaf" target="_blank" rel="noopener">leaf</a>:</p>
     <pre>leaf = Poseidon(secret, user_address, balance)</pre>
     <figure class="article-figure">
       <img
@@ -440,7 +440,7 @@ flowchart TD
     <p>When the agent chooses to pay, we pick the <strong>smallest unspent note whose balance covers the quote</strong>. If none exists, we error out: not enough balance — deposit more Token A.</p>
 
     <h3>2. Prove</h3>
-    <p>Here the <strong>zero-knowledge</strong> proof is built: a verifier can check the claim <strong>without</strong> seeing the private inputs.</p>
+    <p>Here the <strong>zero-knowledge</strong> proof is built: a verifier can check the claim <strong>without</strong> seeing the <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#private-inputs" target="_blank" rel="noopener">private inputs</a>.</p>
     <figure class="article-figure">
       <img
         src="assets/pub_priv_zk.png"
@@ -460,8 +460,8 @@ expected_root
 merkle_path   # 20 siblings + left/right flags</pre>
     <p>Two roles in the ZK stack:</p>
     <ul>
-      <li><strong>Guest</strong> — the program that runs <em>inside</em> the zkVM. It checks the private rules (balance, Merkle path, and so on) and commits the public journal.</li>
-      <li><strong>Host</strong> — the app on your machine (or a proving network) that feeds the guest its inputs and requests a proof.</li>
+      <li><strong><a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#guest" target="_blank" rel="noopener">Guest</a></strong> — the program that runs <em>inside</em> the zkVM. It checks the private rules (balance, <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#merkle-path" target="_blank" rel="noopener">Merkle path</a>, and so on) and commits the public <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#journal" target="_blank" rel="noopener">journal</a>.</li>
+      <li><strong><a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#host" target="_blank" rel="noopener">Host</a></strong> — the app on your machine (or a proving network) that feeds the guest its inputs and requests a proof.</li>
     </ul>
     <p>Inside the guest, roughly:</p>
     <ul>
@@ -474,9 +474,9 @@ merkle_path   # 20 siblings + left/right flags</pre>
           <li><strong>B. Ask a trusted server</strong> — “is this note real?” — cheap for the chain, but you have to trust that server (and it becomes a privacy hotspot).</li>
           <li><strong>C. Commit to one short fingerprint of the whole set</strong> — then prove membership against that fingerprint. Smaller on-chain, no full dump.</li>
         </ul>
-        <p>We chose <strong>C</strong>: a technique called <strong>Merkle inclusion</strong>. Very roughly: notes are hashed into a tree; the tip of that tree is one short <strong>root</strong>. To spend, you prove your note sits under a registered root with a short path of sibling hashes — not by dumping every note on-chain. If it matches the root, it is real membership: this note is a valid entity in the app. Otherwise, it is a fake note (to effectively fetch Merkle state, find the next free slot, and prevent races, we will have a deeper dive in the upcoming Part 3 article).</p>
+        <p>We chose <strong>C</strong>: a technique called <strong>Merkle inclusion</strong>. Very roughly: notes are hashed into a tree; the tip of that tree is one short <strong><a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#merkle-root" target="_blank" rel="noopener">root</a></strong>. To spend, you prove your note sits under a registered root with a short path of sibling hashes — not by dumping every note on-chain. If it matches the root, it is real membership: this note is a valid entity in the app. Otherwise, it is a fake note (to effectively fetch Merkle state, find the next free slot, and prevent races, we will have a deeper dive in the upcoming Part 3 article).</p>
       </li>
-      <li><strong>Prevent double-spend</strong> — here a technique called a <strong>nullifier</strong> is used. Roughly: each spend must leave a unique “already used” stamp on-chain. The guest builds that stamp with Poseidon:
+      <li><strong>Prevent double-spend</strong> — here a technique called a <strong><a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#nullifier" target="_blank" rel="noopener">nullifier</a></strong> is used. Roughly: each spend must leave a unique “already used” stamp on-chain. The guest builds that stamp with Poseidon:
         <pre>nullifier = Poseidon(secret, leaf, asset_id_mint)</pre>
         Same note → same stamp every time; a different note → a different stamp.</li>
     </ul>
@@ -492,13 +492,13 @@ change_leaf</pre>
 
     <h3>3. Verify and settle on Solana</h3>
     <ol>
-      <li>Verify the proof on-chain (the Solana program verifies the Groth16 proof against the program verifying key)</li>
-      <li>Journal Merkle root is a registered clean-funds root</li>
-      <li>Nullifier unused → create nullifier PDA</li>
-      <li>Vault pays Token B to recipient ATA</li>
+      <li>Verify the proof on-chain (the Solana program verifies the <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#groth16" target="_blank" rel="noopener">Groth16</a> proof against the program <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#verifying-key" target="_blank" rel="noopener">verifying key</a>)</li>
+      <li>Journal Merkle root is a registered <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#cleanfundsroot" target="_blank" rel="noopener">clean-funds root</a></li>
+      <li>Nullifier unused → create nullifier <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#pda" target="_blank" rel="noopener">PDA</a></li>
+      <li>Vault pays Token B to recipient <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#ata" target="_blank" rel="noopener">ATA</a></li>
       <li>If change &gt; 0, record change leaf</li>
     </ol>
-    <p><strong>Note:</strong> settle needs a Solana fee payer. The agent can self-submit (wallet pays SOL) or use a <strong>relayer</strong> that sponsors the fee. The relayer is optional fee sponsorship — not the note owner, and not what unlocks the 402.</p>
+    <p><strong>Note:</strong> settle needs a Solana <a href="https://pprogrammingg.github.io/zk-spot-shield/glossary/#fee-payer" target="_blank" rel="noopener">fee payer</a>. The agent can self-submit (wallet pays SOL) or use a <strong>relayer</strong> that sponsors the fee. The relayer is optional fee sponsorship — not the note owner, and not what unlocks the 402.</p>
 
     <h3>4. Change note</h3>
     <p>If the spent note was larger than the quote, the leftover becomes another <strong>private note</strong> via journal fields <code>change_amount</code> and <code>change_leaf</code>. The UI shows it under Note Balances. Spend-all (<code>change_amount = 0</code>) creates no change note.</p>
