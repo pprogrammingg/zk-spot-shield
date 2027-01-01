@@ -961,8 +961,12 @@ export default function App() {
       <details className="fold">
         <summary>Admin</summary>
         <p className="muted help">
-          Mint-authority wallet via the running agent. Deposit B tops up vault liquidity; Mint A
-          fills the user ATA (then use Deposit Token A above).
+          Mint-authority wallet via the running agent. Deposit B tops up vault liquidity. Mint A
+          is localnet-only; Devnet Token A is Circle USDC and must come from the{" "}
+          <a href="https://faucet.circle.com/" target="_blank" rel="noreferrer">
+            Circle faucet
+          </a>
+          .
         </p>
         <form
           className="trade"
@@ -993,35 +997,37 @@ export default function App() {
             </div>
           </label>
         </form>
-        <form
-          className="trade"
-          onSubmit={(e) => adminMintA(e).catch((err) => {
-            setAdminErr(true);
-            setAdminStatus(String(err));
-          })}
-        >
-          <label>
-            Amount of Token A to mint into user wallet
-            <div className="buy-row">
-              <input
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                placeholder="e.g. 50"
-                value={adminMintAAmount}
-                disabled={buying || depositing || publicSwapping || adminBusy}
-                onChange={(e) => setAdminMintAAmount(e.target.value)}
-              />
-              <button
-                type="submit"
-                className="primary"
-                disabled={buying || depositing || publicSwapping || adminBusy}
-              >
-                {adminBusy ? "Working…" : "Mint A to user"}
-              </button>
-            </div>
-          </label>
-        </form>
+        {cluster === "localnet" ? (
+          <form
+            className="trade"
+            onSubmit={(e) => adminMintA(e).catch((err) => {
+              setAdminErr(true);
+              setAdminStatus(String(err));
+            })}
+          >
+            <label>
+              Amount of Token A to mint into user wallet
+              <div className="buy-row">
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="e.g. 50"
+                  value={adminMintAAmount}
+                  disabled={buying || depositing || publicSwapping || adminBusy}
+                  onChange={(e) => setAdminMintAAmount(e.target.value)}
+                />
+                <button
+                  type="submit"
+                  className="primary"
+                  disabled={buying || depositing || publicSwapping || adminBusy}
+                >
+                  {adminBusy ? "Working…" : "Mint A to user"}
+                </button>
+              </div>
+            </label>
+          </form>
+        ) : null}
         {adminStatus ? (
           <p className={adminErr ? "err" : "status"}>{adminStatus}</p>
         ) : null}

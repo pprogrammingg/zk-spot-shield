@@ -26,6 +26,7 @@ import {
   createMint,
   getAccount,
   getAssociatedTokenAddressSync,
+  getMint,
   mintTo,
 } from "@solana/spl-token";
 import {
@@ -38,10 +39,12 @@ import {
   findGlobalConfigPda,
   findVaultPda,
   loadKeypairWallet,
+  loadHappyProofFixture,
   loadProofFixture,
   parseJournalPublic,
   requestShieldedSwap,
 } from "../src/index.ts";
+import { DEVNET_USDC_MINT, DEVNET_USDC_FAUCET_URL } from "../src/agentLocalnet.ts";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -193,9 +196,19 @@ async function initMints(): Promise<void> {
   const [globalConfig] = await findGlobalConfigPda(program.programId);
   const [vault] = await findVaultPda(program.programId);
 
-  const mintA = process.env.MINT_A
-    ? new PublicKey(process.env.MINT_A)
-    : await createMint(provider.connection, wallet.payer, payer, null, 6);
+  const mintA = new PublicKey(process.env.MINT_A ?? DEVNET_USDC_MINT);
+  if (mintA.toBase58() !== DEVNET_USDC_MINT) {
+    throw new Error(`Devnet Token A must be Circle USDC (${DEVNET_USDC_MINT})`);
+  }
+  const mintAInfo = await getMint(
+    provider.connection,
+    mintA,
+    "confirmed",
+    TOKEN_PROGRAM_ID,
+  );
+  if (mintAInfo.decimals !== 6) {
+    throw new Error(`Circle Devnet USDC must have 6 decimals (got ${mintAInfo.decimals})`);
+  }
   const mintB = process.env.MINT_B
     ? new PublicKey(process.env.MINT_B)
     : await createMint(provider.connection, wallet.payer, payer, null, 6);
@@ -298,12 +311,29 @@ async function depositBoth(): Promise<void> {
   if (decoded.mintA.equals(PublicKey.default) || decoded.mintB.equals(PublicKey.default)) {
     throw new Error("vault mints unset — run mints first");
   }
+  if (decoded.mintA.toBase58() !== DEVNET_USDC_MINT) {
+    throw new Error(`vault Token A is not Circle Devnet USDC (${DEVNET_USDC_MINT})`);
+  }
+  const mintAInfo = await getMint(
+    provider.connection,
+    decoded.mintA,
+    "confirmed",
+    TOKEN_PROGRAM_ID,
+  );
+  if (mintAInfo.decimals !== 6) {
+    throw new Error(`Circle Devnet USDC must have 6 decimals (got ${mintAInfo.decimals})`);
+  }
 
   const amount = 1_000_000n; // 1.0 with 6 decimals
   const send = (tx: Transaction) => provider.sendAndConfirm(tx);
   const userAtaA = await ensureUserAta(provider.connection, payer, decoded.mintA, send);
   const userAtaB = await ensureUserAta(provider.connection, payer, decoded.mintB, send);
-  await mintTo(provider.connection, wallet.payer, decoded.mintA, userAtaA, payer, amount);
+  const usdc = await getAccount(provider.connection, userAtaA);
+  if (usdc.amount < amount) {
+    throw new Error(
+      `Insufficient Devnet USDC. Fund ${payer.toBase58()} from ${DEVNET_USDC_FAUCET_URL}; this script never mints USDC.`,
+    );
+  }
   await mintTo(provider.connection, wallet.payer, decoded.mintB, userAtaB, payer, amount);
 
   const vaultAtaA = getAssociatedTokenAddressSync(decoded.mintA, vault, true);

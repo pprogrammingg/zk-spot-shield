@@ -18,7 +18,7 @@ describe("localnet demo pack", () => {
     const journal = new Uint8Array(144);
     journal.set(new Uint8Array(new BigUint64Array([100n]).buffer), 0);
     const accounts = {
-      programId: "74UW993wrDasAMyBQ53PjHpYLK5vMkWbRRWFZ7kCmM3G",
+      programId: "Ft3nphDiUCyS1deHnt8v7QbsLTUbRqRSyLnymsV6H5k",
       authority: "11111111111111111111111111111111",
       vaultTokenA: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
       vaultTokenB: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",

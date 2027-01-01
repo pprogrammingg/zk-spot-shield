@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   appendLeafHex,
+  defaultStatePath,
   emptyAgentState,
   formatNotesTable,
   loadAgentState,
@@ -22,6 +23,22 @@ const leafA = new Uint8Array(32).fill(0xaa);
 const leafB = new Uint8Array(32).fill(0xbb);
 
 describe("agent store", () => {
+  it("isolates USDC Devnet notes from the previous toy-token state", () => {
+    const previousCluster = process.env.AGENT_CLUSTER;
+    const previousState = process.env.AGENT_STATE;
+    process.env.AGENT_CLUSTER = "devnet";
+    delete process.env.AGENT_STATE;
+    try {
+      expect(defaultStatePath()).toMatch(/\.agent-state-devnet-usdc\.json$/);
+      expect(defaultStatePath()).not.toMatch(/\.agent-state-devnet\.json$/);
+    } finally {
+      if (previousCluster === undefined) delete process.env.AGENT_CLUSTER;
+      else process.env.AGENT_CLUSTER = previousCluster;
+      if (previousState === undefined) delete process.env.AGENT_STATE;
+      else process.env.AGENT_STATE = previousState;
+    }
+  });
+
   it("picks the smallest unspent note that covers the quote", () => {
     const state = emptyAgentState();
     state.notes.push(

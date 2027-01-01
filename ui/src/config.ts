@@ -2,7 +2,7 @@ import { PublicKey } from "@solana/web3.js";
 
 /** Default program id (`declare_id!` / Anchor.toml / Devnet). */
 export const DEFAULT_PROGRAM_ID =
-  "74UW993wrDasAMyBQ53PjHpYLK5vMkWbRRWFZ7kCmM3G";
+  "Ft3nphDiUCyS1deHnt8v7QbsLTUbRqRSyLnymsV6H5k";
 
 /** SPL Token program. Hardcoded so the UI never loads `@solana/spl-token` in the browser. */
 export const TOKEN_PROGRAM_ID = new PublicKey(

@@ -37,7 +37,9 @@
 sdk/.e2e-accounts/
 sdk/.agent-state.json
 sdk/.agent-state-devnet.json
+sdk/.agent-state-devnet-usdc.json
 sdk/.devnet-e2e-done.json
+sdk/.devnet-e2e-usdc-done.json
 sdk/.agent-state/
 ui/public/demo/
 /test-ledger-e2e/

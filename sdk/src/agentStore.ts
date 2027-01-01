@@ -33,7 +33,9 @@ export function defaultStatePath(): string {
   const cluster = (process.env.AGENT_CLUSTER ?? "localnet").toLowerCase();
   return join(
     SDK_ROOT,
-    cluster === "devnet" ? ".agent-state-devnet.json" : ".agent-state.json",
+    cluster === "devnet"
+      ? ".agent-state-devnet-usdc.json"
+      : ".agent-state.json",
   );
 }
 

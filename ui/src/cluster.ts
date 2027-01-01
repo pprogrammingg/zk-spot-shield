@@ -34,9 +34,9 @@ export function clusterFromRpc(rpcList: string): Cluster {
 
 /** Live Devnet vault from `notes/devnet.md`. User ATAs come from the running agent. */
 export const DEVNET_VAULT = {
-  programId: "74UW993wrDasAMyBQ53PjHpYLK5vMkWbRRWFZ7kCmM3G",
-  vaultTokenA: "EVmRfTNFecvTBtW8Zcv5BrQJwZTA5HbSJMVBUJTEdTGQ",
-  vaultTokenB: "8wBhwWC9c52D2qgSzYxNsCEN2YMJgsM916c8kBFrMTso",
-  mintA: "DNNkZidPWCHxoyuaQ3h5N8FUCWaJZddEYvF7JyHHKbVE",
+  programId: "Ft3nphDiUCyS1deHnt8v7QbsLTUbRqRSyLnymsV6H5k",
+  vaultTokenA: "9i6JyswUKPdVfSXrJQWYsQZjGnQELHLoQBieQWLmP7jy",
+  vaultTokenB: "7zaro8a1mLqX4Z2J5cHJfGQnY3CmsXiG75wJnCvdQWEH",
+  mintA: "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
   mintB: "HfgizYEd9aVxk6hAXjEtoac1jcVHA7KyrqyJYdm5wqzg",
 } as const;

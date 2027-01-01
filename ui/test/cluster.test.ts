@@ -30,9 +30,9 @@ describe("cluster toggle", () => {
   });
 
   it("Devnet vault ATAs are pinned (user ATAs come from the agent)", () => {
-    expect(DEVNET_VAULT.programId.startsWith("74UW")).toBe(true);
-    expect(DEVNET_VAULT.mintA.startsWith("DNNk")).toBe(true);
-    expect(DEVNET_VAULT.vaultTokenA.startsWith("EVmR")).toBe(true);
-    expect(DEVNET_VAULT.vaultTokenB.startsWith("8wBh")).toBe(true);
+    expect(DEVNET_VAULT.programId.startsWith("Ft3n")).toBe(true);
+    expect(DEVNET_VAULT.mintA.startsWith("4zMM")).toBe(true);
+    expect(DEVNET_VAULT.vaultTokenA.startsWith("9i6J")).toBe(true);
+    expect(DEVNET_VAULT.vaultTokenB.startsWith("7zar")).toBe(true);
   });
 });

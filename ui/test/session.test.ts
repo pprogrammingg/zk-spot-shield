@@ -18,7 +18,7 @@ describe("demo session", () => {
       {
         proofB64: "cHJvb2Y=",
         journalB64: "am91cm5hbA==",
-        programIdStr: "74UW993wrDasAMyBQ53PjHpYLK5vMkWbRRWFZ7kCmM3G",
+        programIdStr: "Ft3nphDiUCyS1deHnt8v7QbsLTUbRqRSyLnymsV6H5k",
         vaultTokenA: "a",
         vaultTokenB: "b",
         userTokenA: "c",

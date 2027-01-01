@@ -144,5 +144,5 @@ EXIT`;
 
 export const ADMIN_HELP = `Admin (mint authority wallet):
 1  Deposit B to vault (mint + deposit)
-2  Mint A to user wallet
+2  Mint A to user wallet (localnet only; Devnet USDC uses Circle's faucet)
 B  back`;

@@ -28,6 +28,7 @@ import {
   buyMintB,
   depositMintA,
   depositMintB,
+  DEVNET_USDC_FAUCET_URL,
   loadAgentBundle,
   mintAToUser,
   syncSpentFromChain,
@@ -211,6 +212,12 @@ async function cmdAdminMintA(
   rl: readline.Interface,
   ctx: AgentCtx,
 ): Promise<void> {
+  if (agentCluster() === "devnet") {
+    console.log(
+      `Devnet Token A is Circle USDC; request it from ${DEVNET_USDC_FAUCET_URL}.`,
+    );
+    return;
+  }
   let amount: bigint;
   try {
     const got = await readAmount(rl, "amount of mint A to mint to wallet", amtDec());

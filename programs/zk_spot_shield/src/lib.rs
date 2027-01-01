@@ -11,7 +11,7 @@ pub use constants::*;
 pub use instructions::*;
 pub use state::*;
 
-declare_id!("74UW993wrDasAMyBQ53PjHpYLK5vMkWbRRWFZ7kCmM3G");
+declare_id!("Ft3nphDiUCyS1deHnt8v7QbsLTUbRqRSyLnymsV6H5k");
 
 #[program]
 pub mod zk_spot_shield {

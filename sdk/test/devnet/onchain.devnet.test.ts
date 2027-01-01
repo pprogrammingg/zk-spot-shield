@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { TOKEN_PROGRAM_ID, getAccount } from "@solana/spl-token";
+import { TOKEN_PROGRAM_ID, getAccount, getMint } from "@solana/spl-token";
 import { Transaction } from "@solana/web3.js";
 import BN from "bn.js";
 import {
@@ -25,6 +25,7 @@ import {
   mintAndDeposit,
   mintVaultToken,
   openDevnetCtx,
+  requireWalletTokenBalance,
   readConfig,
   readVault,
   shouldRunCase,
@@ -63,10 +64,18 @@ describe.skipIf(!on)("Devnet on-chain E2E", () => {
     const ctx = await openDevnetCtx();
     const cfg = await readConfig(ctx);
     const vault = await readVault(ctx);
+    const mintA = await getMint(
+      ctx.connection,
+      vault.mintA,
+      "confirmed",
+      TOKEN_PROGRAM_ID,
+    );
     expect(bytesToHex(cfg.vkeyHash)).toBe(PIN.vkeyHex);
     expect(cfg.pauseFlag).toBe(false);
     expect(vault.mintA.toBase58()).toBe(PIN.mintA);
     expect(vault.mintB.toBase58()).toBe(PIN.mintB);
+    expect(mintA.decimals).toBe(6);
+    expect(mintA.mintAuthority?.equals(ctx.payer)).toBe(false);
     expect(vault.bump).toBeGreaterThan(0);
     const atas = await vaultAtas(vault, ctx.vault);
     const ataA = await getAccount(ctx.connection, atas.a);
@@ -153,7 +162,7 @@ describe.skipIf(!on)("Devnet on-chain E2E", () => {
       ctx.payer,
       send,
     );
-    await mintVaultToken(ctx, vault.mintA, userA, amount);
+    await requireWalletTokenBalance(ctx.connection, vault.mintA, userA, amount);
     const atas = await vaultAtas(vault, ctx.vault);
     const userBBefore = (await getAccount(ctx.connection, userB)).amount;
     const ix = await buildPublicSpotSwapIx(
