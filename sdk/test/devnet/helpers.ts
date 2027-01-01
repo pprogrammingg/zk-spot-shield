@@ -37,17 +37,23 @@ import {
   programIdFromIdl,
   type VaultReserves,
 } from "../../src/index.js";
+import {
+  assertNotDevnetUsdc,
+  DEVNET_FIXED,
+  DEVNET_USDC_FAUCET_URL,
+  DEVNET_USDC_MINT,
+} from "../../src/agentLocalnet.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const SDK_ROOT = join(HERE, "../..");
 
 export const PIN = {
-  program: "74UW993wrDasAMyBQ53PjHpYLK5vMkWbRRWFZ7kCmM3G",
-  mintA: "DNNkZidPWCHxoyuaQ3h5N8FUCWaJZddEYvF7JyHHKbVE",
-  mintB: "HfgizYEd9aVxk6hAXjEtoac1jcVHA7KyrqyJYdm5wqzg",
-  vkeyHex: "00435696d666d305172306e3895a44017e188663de9b3876970ae270345fc240",
-  globalConfig: "BQbrv7CVnh571XjvGv4SMfo5beUcrgF3wtsHrzWAU3CY",
-  vault: "A3h8dhmMipthngLSS5AmhsxYvt9sbgLmuUf1wfpJDqmd",
+  program: DEVNET_FIXED.programId,
+  mintA: DEVNET_USDC_MINT,
+  mintB: DEVNET_FIXED.mintB,
+  vkeyHex: "0026fbe3d23a00f2111d64dc0165265b9d698d38b76141f6d0e0b98cd4f3dca1",
+  globalConfig: DEVNET_FIXED.globalConfig,
+  vault: DEVNET_FIXED.vault,
 } as const;
 
 /** Case ids — keep in sync with `notes/devnet.md` Day 68 table. */
@@ -68,7 +74,8 @@ export type DoneMap = Record<string, { at: string; note?: string }>;
 
 export function donePath(): string {
   return (
-    process.env.DEVNET_E2E_DONE ?? join(SDK_ROOT, ".devnet-e2e-done.json")
+    process.env.DEVNET_E2E_DONE ??
+    join(SDK_ROOT, ".devnet-e2e-usdc-done.json")
   );
 }
 
@@ -224,6 +231,7 @@ export async function mintVaultToken(
   ata: PublicKey,
   amount: bigint,
 ): Promise<string> {
+  assertMintableDevnetToken(mint);
   const sig = await mintTo(
     ctx.connection,
     // Wallet exposes payer as Keypair via Anchor Wallet
@@ -234,6 +242,34 @@ export async function mintVaultToken(
     amount,
   );
   return sig;
+}
+
+export function assertMintableDevnetToken(mint: PublicKey): void {
+  assertNotDevnetUsdc(mint);
+}
+
+export async function requireWalletTokenBalance(
+  connection: Connection,
+  mint: PublicKey,
+  ata: PublicKey,
+  amount: bigint,
+): Promise<void> {
+  const info = await connection.getAccountInfo(ata);
+  if (!info) {
+    throw new Error(
+      `Token account ${ata.toBase58()} is missing. Create the ATA and fund ${mint.toBase58()} before retrying.`,
+    );
+  }
+  const account = await getAccount(connection, ata);
+  if (account.amount < amount) {
+    const guidance =
+      mint.toBase58() === DEVNET_FIXED.mintA
+        ? ` Fund Devnet USDC from ${DEVNET_USDC_FAUCET_URL}.`
+        : "";
+    throw new Error(
+      `Insufficient balance for ${mint.toBase58()}: need ${amount} base units, have ${account.amount}.${guidance}`,
+    );
+  }
 }
 
 export async function readVault(ctx: DevnetCtx): Promise<VaultReserves> {
@@ -266,7 +302,11 @@ export async function mintAndDeposit(
   const mint = side === "a" ? vault.mintA : vault.mintB;
   const send = (tx: Transaction) => ctx.provider.sendAndConfirm(tx);
   const userAta = await ensureAta(ctx.connection, ctx.payer, mint, ctx.payer, send);
-  await mintVaultToken(ctx, mint, userAta, amount);
+  if (side === "a") {
+    await requireWalletTokenBalance(ctx.connection, mint, userAta, amount);
+  } else {
+    await mintVaultToken(ctx, mint, userAta, amount);
+  }
   const atas = await vaultAtas(vault, ctx.vault);
   const vaultToken = side === "a" ? atas.a : atas.b;
   const secret = crypto.getRandomValues(new Uint8Array(32));

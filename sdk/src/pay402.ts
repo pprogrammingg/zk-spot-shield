@@ -1,12 +1,14 @@
 /**
- * Client helpers for the relayer HTTP 402 shielded payer.
- * Payment credential is the settle **journal** (nullifier path), not a wallet.
- * Relayer logs quote vs journal MATCH/MISS; receipt is the nullifier.
+ * Client helpers for invoice-bound HTTP 402 shielded payments.
+ * The invoice ID is committed in the settle journal; the confirmed signature
+ * identifies the on-chain payment, and the nullifier is the resource receipt.
  */
 
 export type PaymentQuote = {
   amount: number;
   mint_hex: string;
+  invoice_id: string;
+  expires_at: number;
   pay_via: string;
   hint: string;
   http_status?: number;
@@ -16,11 +18,14 @@ export type PaymentQuote = {
 
 export type PaidResource = {
   data: string;
-  nullifier_hex: string;
+  nullifier_hex?: string;
+  invoice_id?: string;
 };
 
 export type PayAck = {
   paid: boolean;
+  invoice_id: string;
+  signature: string;
   nullifier_hex: string;
   amount: number;
 };
@@ -65,8 +70,22 @@ export function resourceUrl(base: string, nullifierHex: string): string {
   return `${quoteUrl(base)}?nullifier=${encodeURIComponent(nf)}`;
 }
 
-export function journalToPayBody(journal: Buffer | Uint8Array): {
-  journal_base64: string;
+export function invoiceIdToBytes(invoiceId: string): Buffer {
+  const hex = invoiceId.replace(/^0x/i, "");
+  if (!/^[0-9a-f]{32}$/i.test(hex) || /^0+$/.test(hex)) {
+    throw new Error("invoice_id must be a non-zero 16-byte hex value");
+  }
+  return Buffer.from(hex, "hex");
+}
+
+export function invoicePayBody(invoiceId: string, signature: string): {
+  invoice_id: string;
+  signature: string;
 } {
-  return { journal_base64: Buffer.from(journal).toString("base64") };
+  const invoiceIdHex = invoiceIdToBytes(invoiceId).toString("hex");
+  if (!signature.trim()) throw new Error("settle signature is required");
+  return {
+    invoice_id: invoiceIdHex,
+    signature: signature.trim(),
+  };
 }

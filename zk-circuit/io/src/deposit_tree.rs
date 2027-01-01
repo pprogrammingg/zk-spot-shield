@@ -130,6 +130,7 @@ pub fn private_inputs_from_deposit(
         requested_swap_amount,
         asset_id_mint,
         expected_root,
+        invoice_id: [0u8; 16],
     })
 }
 

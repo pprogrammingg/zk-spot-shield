@@ -63,9 +63,9 @@ export function loadProofFixture(fixtureDir: string): ProofBundle {
   if (proof.length !== 356) {
     throw new Error(`expected groth16.bin length 356, got ${proof.length}`);
   }
-  if (journal.length !== 104 && journal.length !== 144) {
+  if (![104, 120, 144, 160].includes(journal.length)) {
     throw new Error(
-      `expected journal.bin length 104 or 144, got ${journal.length}`,
+      `expected journal.bin length 104, 120, 144, or 160, got ${journal.length}`,
     );
   }
   return { proof, journal, source: "fixture" };
@@ -166,14 +166,22 @@ export function parseJournalPublic(journal: Buffer): {
   merkleRoot: Buffer;
   changeAmount: bigint;
   changeLeaf: Buffer;
+  invoiceId: Buffer;
 } {
-  if (journal.length !== 104 && journal.length !== 144) {
-    throw new Error(`journal must be 104 or 144 bytes, got ${journal.length}`);
+  if (![104, 120, 144, 160].includes(journal.length)) {
+    throw new Error(
+      `journal must be 104, 120, 144, or 160 bytes, got ${journal.length}`,
+    );
   }
-  const changeAmount =
-    journal.length === 144 ? journal.readBigUInt64LE(104) : 0n;
-  const changeLeaf =
-    journal.length === 144 ? journal.subarray(112, 144) : Buffer.alloc(32);
+  const hasChange = journal.length === 144 || journal.length === 160;
+  const hasInvoice = journal.length === 120 || journal.length === 160;
+  const changeAmount = hasChange ? journal.readBigUInt64LE(104) : 0n;
+  const changeLeaf = hasChange
+    ? journal.subarray(112, 144)
+    : Buffer.alloc(32);
+  const invoiceId = hasInvoice
+    ? journal.subarray(hasChange ? 144 : 104, hasChange ? 160 : 120)
+    : Buffer.alloc(16);
   if (changeAmount > 0n && changeLeaf.every((b) => b === 0)) {
     throw new Error("change_amount > 0 requires a non-zero change_leaf");
   }
@@ -184,5 +192,6 @@ export function parseJournalPublic(journal: Buffer): {
     merkleRoot: journal.subarray(72, 104),
     changeAmount,
     changeLeaf,
+    invoiceId,
   };
 }

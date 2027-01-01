@@ -106,7 +106,8 @@ export {
 } from "./rpcFallback.js";
 
 export {
-  journalToPayBody,
+  invoiceIdToBytes,
+  invoicePayBody,
   payPublicUrl,
   payUrl,
   quoteUrl,

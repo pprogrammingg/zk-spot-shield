@@ -4,7 +4,7 @@
 //! ```
 //!
 //! Groth16 wrap OOMs this laptop. Wrap is **remote** (root `.env`: `SP1_USE_NETWORK=1`).
-//! See `further_explanations/prove_network.md`. Not free (`$PROVE`):
+//! See `notes/proving.md`. Not free (`$PROVE`):
 //!
 //! ```bash
 //! SP1_USE_NETWORK=1 SP1_PROVER=network SP1_GROTH16=1 RUST_LOG=info \

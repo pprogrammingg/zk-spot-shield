@@ -62,6 +62,7 @@ pub fn happy_path_inputs() -> PrivateInputs {
         requested_swap_amount,
         asset_id_mint,
         expected_root,
+        invoice_id: [0u8; 16],
     }
 }
 
@@ -105,6 +106,8 @@ struct WitnessFile {
     /// Index of the spent note. Required when `leaves_hex` is set.
     #[serde(default)]
     leaf_index: Option<u32>,
+    #[serde(default)]
+    invoice_id_hex: Option<String>,
 }
 
 fn parse_hex32(s: &str) -> [u8; 32] {
@@ -112,6 +115,21 @@ fn parse_hex32(s: &str) -> [u8; 32] {
     assert_eq!(s.len(), 64, "expected 32-byte hex, got len {}", s.len());
     let mut out = [0u8; 32];
     for i in 0..32 {
+        out[i] = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).expect("hex");
+    }
+    out
+}
+
+fn parse_hex16(s: &str) -> [u8; 16] {
+    let s = s.trim().trim_start_matches("0x");
+    assert_eq!(
+        s.len(),
+        32,
+        "expected 16-byte invoice id, got len {}",
+        s.len()
+    );
+    let mut out = [0u8; 16];
+    for i in 0..16 {
         out[i] = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).expect("hex");
     }
     out
@@ -158,6 +176,14 @@ pub fn inputs_from_witness_json(path: &Path) -> PrivateInputs {
         &tree,
         idx,
     )
+    .map(|mut inputs| {
+        inputs.invoice_id = w
+            .invoice_id_hex
+            .as_deref()
+            .map(parse_hex16)
+            .unwrap_or([0u8; 16]);
+        inputs
+    })
     .expect("path")
 }
 
@@ -375,6 +401,7 @@ mod tests {
               "asset_id_mint_hex": "{}",
               "balance": 200,
               "requested_swap_amount": 50,
+              "invoice_id_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
               "leaves_hex": ["{}", "{}"],
               "leaf_index": 1
             }}"#,
@@ -390,8 +417,10 @@ mod tests {
         assert_eq!(got.expected_root, want_root);
         assert_eq!(got.balance, 200);
         assert_eq!(got.requested_swap_amount, 50);
+        assert_eq!(got.invoice_id, [0x5a; 16]);
         let public = public_outputs_from_private(&got).expect("guest rules");
         assert_eq!(public.change_amount, 150);
         assert_eq!(public.change_leaf, compute_leaf(&secret, &user, 150));
+        assert_eq!(public.invoice_id, [0x5a; 16]);
     }
 }

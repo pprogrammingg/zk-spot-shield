@@ -36,10 +36,12 @@ describe("agent witness JSON", () => {
       leafIndex: packed.leafIndex,
       requestedSwapAmount: 50n,
       leaf: packed.leaf,
+      invoiceId: Uint8Array.from({ length: 16 }, () => 0x5a),
     });
     expect(w.leaves_hex).toHaveLength(2);
     expect(w.leaf_index).toBe(1);
     expect(w.requested_swap_amount).toBe(50);
+    expect(w.invoice_id_hex).toBe(`0x${"5a".repeat(16)}`);
     expect(w.balance).toBe(200);
     expect(JSON.stringify(w)).not.toMatch(/wallet|payer/i);
   });

@@ -31,6 +31,8 @@ pub struct PrivateInputs {
     pub asset_id_mint: [u8; 32],
     /// Expected on-chain Merkle root
     pub expected_root: [u8; 32],
+    /// 16-byte merchant invoice challenge; all-zero for non-invoice settles.
+    pub invoice_id: [u8; 16],
 }
 
 /// Why a native guest run was rejected (no journal).
@@ -46,8 +48,8 @@ pub enum CircuitReject {
 
 /// Public outputs committed to the SP1 journal (verified on-chain later).
 ///
-/// The committed happy-path Groth16 pack is 144 bytes (`change_amount` +
-/// `change_leaf`). Spend-all still encodes 104 bytes (`change_amount = 0`).
+/// Invoice-bound journals append a 16-byte invoice ID. Legacy 104/144-byte
+/// journals remain decodable for existing proofs.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct PublicOutputs {
     pub requested_swap_amount: u64,
@@ -59,6 +61,8 @@ pub struct PublicOutputs {
     pub change_amount: u64,
     /// Poseidon leaf for the remainder note. All-zero on a legacy journal.
     pub change_leaf: [u8; 32],
+    /// Invoice challenge bound into the proof; zero for non-invoice settles.
+    pub invoice_id: [u8; 16],
 }
 
 impl PublicOutputs {
@@ -66,11 +70,19 @@ impl PublicOutputs {
     pub const JOURNAL_BYTE_LEN: usize = 8 + 32 + 32 + 32;
     /// Packed layout with change note: legacy + LE `u64` change amount + 32-byte change leaf.
     pub const JOURNAL_BYTE_LEN_WITH_CHANGE: usize = Self::JOURNAL_BYTE_LEN + 8 + 32;
+    /// Invoice-bound spend-all layout: legacy + 16-byte invoice ID.
+    pub const JOURNAL_BYTE_LEN_WITH_INVOICE: usize = Self::JOURNAL_BYTE_LEN + 16;
+    /// Invoice-bound change-note layout.
+    pub const JOURNAL_BYTE_LEN_WITH_CHANGE_AND_INVOICE: usize =
+        Self::JOURNAL_BYTE_LEN_WITH_CHANGE + 16;
 
-    /// Decode a committed journal (`journal.bin`). Accepts 104 (legacy) or 144 (change note).
+    /// Decode a committed journal. Accepts legacy and invoice-bound layouts,
+    /// with or without a change note.
     pub fn from_journal_bytes(bytes: &[u8]) -> Option<Self> {
         if bytes.len() != Self::JOURNAL_BYTE_LEN
+            && bytes.len() != Self::JOURNAL_BYTE_LEN_WITH_INVOICE
             && bytes.len() != Self::JOURNAL_BYTE_LEN_WITH_CHANGE
+            && bytes.len() != Self::JOURNAL_BYTE_LEN_WITH_CHANGE_AND_INVOICE
         {
             return None;
         }
@@ -83,12 +95,21 @@ impl PublicOutputs {
         merkle_root.copy_from_slice(&bytes[72..104]);
         let mut change_amount = 0u64;
         let mut change_leaf = [0u8; 32];
-        if bytes.len() == Self::JOURNAL_BYTE_LEN_WITH_CHANGE {
+        let has_change = bytes.len() == Self::JOURNAL_BYTE_LEN_WITH_CHANGE
+            || bytes.len() == Self::JOURNAL_BYTE_LEN_WITH_CHANGE_AND_INVOICE;
+        if has_change {
             change_amount = u64::from_le_bytes(bytes[104..112].try_into().ok()?);
             change_leaf.copy_from_slice(&bytes[112..144]);
             if change_amount > 0 && change_leaf == [0u8; 32] {
                 return None;
             }
+        }
+        let mut invoice_id = [0u8; 16];
+        let has_invoice = bytes.len() == Self::JOURNAL_BYTE_LEN_WITH_INVOICE
+            || bytes.len() == Self::JOURNAL_BYTE_LEN_WITH_CHANGE_AND_INVOICE;
+        if has_invoice {
+            let invoice_start = if has_change { 144 } else { 104 };
+            invoice_id.copy_from_slice(&bytes[invoice_start..invoice_start + 16]);
         }
         Some(Self {
             requested_swap_amount,
@@ -97,13 +118,19 @@ impl PublicOutputs {
             merkle_root,
             change_amount,
             change_leaf,
+            invoice_id,
         })
     }
 
-    /// Packed bytes the guest / host / chain share. 104 bytes when there is no
-    /// remainder note; 144 when `change_amount > 0`.
+    /// Encode the new journal layout. Legacy journal bytes are accepted by the
+    /// decoder, but all journals produced by this guest include the invoice ID.
     pub fn to_journal_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(Self::JOURNAL_BYTE_LEN_WITH_CHANGE);
+        let capacity = if self.change_amount > 0 {
+            Self::JOURNAL_BYTE_LEN_WITH_CHANGE_AND_INVOICE
+        } else {
+            Self::JOURNAL_BYTE_LEN_WITH_INVOICE
+        };
+        let mut out = Vec::with_capacity(capacity);
         out.extend_from_slice(&self.requested_swap_amount.to_le_bytes());
         out.extend_from_slice(&self.asset_id_mint);
         out.extend_from_slice(&self.nullifier);
@@ -112,6 +139,7 @@ impl PublicOutputs {
             out.extend_from_slice(&self.change_amount.to_le_bytes());
             out.extend_from_slice(&self.change_leaf);
         }
+        out.extend_from_slice(&self.invoice_id);
         out
     }
 }
@@ -142,6 +170,7 @@ pub fn public_outputs_from_private(inputs: &PrivateInputs) -> Result<PublicOutpu
         merkle_root: computed_root,
         change_amount,
         change_leaf,
+        invoice_id: inputs.invoice_id,
     })
 }
 
@@ -217,6 +246,7 @@ mod happy_fixture_tests {
             requested_swap_amount,
             asset_id_mint,
             expected_root,
+            invoice_id: [0u8; 16],
         }
     }
 
@@ -236,8 +266,23 @@ mod happy_fixture_tests {
         assert_eq!(public.change_leaf, want_leaf);
         assert_ne!(public.change_leaf, [0u8; 32]);
         let packed = public.to_journal_bytes();
-        assert_eq!(packed.len(), PublicOutputs::JOURNAL_BYTE_LEN_WITH_CHANGE);
-        let round = PublicOutputs::from_journal_bytes(&packed).expect("144");
+        assert_eq!(
+            packed.len(),
+            PublicOutputs::JOURNAL_BYTE_LEN_WITH_CHANGE_AND_INVOICE
+        );
+        let round = PublicOutputs::from_journal_bytes(&packed).expect("160");
+        assert_eq!(round, public);
+    }
+
+    #[test]
+    fn invoice_challenge_is_committed_and_round_trips() {
+        let mut inputs = happy_private_inputs();
+        inputs.invoice_id = [0x5a; 16];
+        let public = public_outputs_from_private(&inputs).expect("funded");
+        let packed = public.to_journal_bytes();
+        let round = PublicOutputs::from_journal_bytes(&packed).expect("invoice journal");
+        assert_eq!(packed.len(), 160);
+        assert_eq!(round.invoice_id, inputs.invoice_id);
         assert_eq!(round, public);
     }
 
@@ -272,10 +317,11 @@ mod happy_fixture_tests {
         let public = public_outputs_from_private(&inputs).expect("spend-all");
         assert_eq!(public.change_amount, 0);
         let packed = public.to_journal_bytes();
-        assert_eq!(packed.len(), PublicOutputs::JOURNAL_BYTE_LEN);
-        let round = PublicOutputs::from_journal_bytes(&packed).expect("104");
+        assert_eq!(packed.len(), PublicOutputs::JOURNAL_BYTE_LEN_WITH_INVOICE);
+        let round = PublicOutputs::from_journal_bytes(&packed).expect("120");
         assert_eq!(round.change_amount, 0);
         assert_eq!(round.change_leaf, [0u8; 32]);
+        assert_eq!(round.invoice_id, [0u8; 16]);
     }
 
     #[test]
@@ -304,7 +350,7 @@ mod happy_fixture_tests {
     fn journal_rejects_unknown_lengths_and_zero_change_leaf() {
         assert!(PublicOutputs::from_journal_bytes(&[0u8; 105]).is_none());
         assert!(PublicOutputs::from_journal_bytes(&[0u8; 143]).is_none());
-        let mut bad = vec![0u8; PublicOutputs::JOURNAL_BYTE_LEN_WITH_CHANGE];
+        let mut bad = vec![0u8; PublicOutputs::JOURNAL_BYTE_LEN_WITH_CHANGE_AND_INVOICE];
         bad[0..8].copy_from_slice(&100u64.to_le_bytes());
         bad[104..112].copy_from_slice(&900u64.to_le_bytes());
         // change_leaf stays all-zero while change_amount > 0

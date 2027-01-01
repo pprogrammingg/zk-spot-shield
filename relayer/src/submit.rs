@@ -196,10 +196,6 @@ mod tests {
         let journal = std::fs::read(dir.join("journal.bin")).unwrap();
         let load = t0.elapsed();
 
-        let t1 = Instant::now();
-        let _ = crate::pay402::accept_journal(&journal).unwrap();
-        let pay402 = t1.elapsed();
-
         let kp = Keypair::new();
         let intent = SettleIntent {
             proof_base64: base64::Engine::encode(
@@ -225,7 +221,7 @@ mod tests {
         process_intent_dry_run(&kp, &bytes, FeeConfig::default()).unwrap();
         let sign = t2.elapsed();
 
-        eprintln!("latency fixture_load={load:?} pay402_accept={pay402:?} relayer_sign={sign:?}");
+        eprintln!("latency fixture_load={load:?} relayer_sign={sign:?}");
         assert!(load.as_millis() < 500);
         assert!(sign.as_millis() < 2_000);
     }

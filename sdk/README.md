@@ -60,21 +60,38 @@ const reserves = await getVaultReserves(connection, plan.accounts.vault);
 ## HTTP 402
 
 ```ts
-import { journalToPayBody, quoteUrl, resourceUrl } from "@zk-spot-shield/sdk";
+import {
+  invoicePayBody,
+  invoiceIdToBytes,
+  quoteUrl,
+  resourceUrl,
+} from "@zk-spot-shield/sdk";
 
 const base = "http://127.0.0.1:8787";
-const unpaid = await fetch(quoteUrl(base)); // 402 + default fixture quote
+const unpaid = await fetch(quoteUrl(base)); // 402 + default quote
+const quote = await unpaid.json();
+const invoiceId = invoiceIdToBytes(quote.invoice_id);
+// Include invoiceId in the private witness before proving.
 // Devnet: quoteUrl(base, { amount: 100000, mintHex: "0x…" /* vault mint A */ })
+// After confirming settle with the proof containing this invoiceId:
+const settleSignature = "<confirmed Solana transaction signature>";
 const ack = await fetch(`${base}/402/pay`, {
  method: "POST",
  headers: { "content-type": "application/json" },
- body: JSON.stringify(journalToPayBody(plan.journal)),
+ body: JSON.stringify(invoicePayBody(quote.invoice_id, settleSignature)),
 });
 const { nullifier_hex } = await ack.json();
 const paid = await fetch(resourceUrl(base, nullifier_hex)); // 200
 ```
 
-Unlock is the settle **nullifier**, not a wallet address.
+The relayer accepts only the invoice ID and confirmed settle signature, verifies the
+successful on-chain transaction and nullifier account, then persists fulfillment in
+SQLite. The invoice ID must be committed by the proof; a legacy fixture proof cannot
+fulfill a new quote. Unlock is the settle **nullifier**, not a wallet address.
+
+Run the relayer with `RELAYER_RPC` set to the same cluster used for settle
+(for example `http://127.0.0.1:8899` on localnet). Invoice state persists in
+`target/relayer-invoices.sqlite` by default; `RELAYER_DB_PATH` overrides it.
 
 ## Agent CLI (localnet)
 
@@ -93,4 +110,4 @@ cd sdk && npm run agent
 
 HELP: `1` Buy Token B (shielded) · `2` Deposit Token A · `3` Balance · `4` Non-Shielded Swap A→B · `EXIT`. `3` opens the swap UI (`?cluster=localnet` or `?cluster=devnet` to match `AGENT_CLUSTER`) with On-chain data open. Start `cd ui && npm run dev`. The UI polls `GET /status` for ATAs and notes. Deposit / Buy / **Swap Non-Shielded** POST to the agent loopback (`127.0.0.1:8790`, not the relayer). Deposit is SPL + leaf (no Groth16). Buy quotes 402, picks a note, wraps Groth16, vault-only settle, then registers the new Merkle root so the change note can be spent. Non-shielded quotes the same 402, runs `public_spot_swap` (wallet pays A, vault pays B), then `POST /402/pay-public` (`unlock=wallet`). After settle the agent prints a timing breakdown from start until Token B is in the wallet ATA.
 
-Devnet: `AGENT_CLUSTER=devnet ANCHOR_PROVIDER_URL=https://api.devnet.solana.com npm run agent`. Type token amounts (`33` = 33 A; mint has 6 decimals). Journal mint is vault `DNNk…`, not toy `0x03…03`.
+Devnet: `AGENT_CLUSTER=devnet ANCHOR_PROVIDER_URL=https://api.devnet.solana.com npm run agent`. Type token amounts (`33` = 33 A; USDC has 6 decimals). Token A is Circle Devnet USDC (`4zMMC…ncDU`); fund it through [Circle's faucet](https://faucet.circle.com/). The Devnet admin mint-A action is disabled; localnet keeps its mint flow.

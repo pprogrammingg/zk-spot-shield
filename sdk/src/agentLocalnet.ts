@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   createAssociatedTokenAccountInstruction,
+  getAccount,
   getAssociatedTokenAddressSync,
   mintTo,
 } from "@solana/spl-token";
@@ -40,7 +41,13 @@ import {
   createLocalhostProvider,
   loadKeypairWallet,
 } from "./provider.js";
-import { journalToPayBody, payUrl, quoteUrl, type PaymentQuote } from "./pay402.js";
+import {
+  invoiceIdToBytes,
+  invoicePayBody,
+  payUrl,
+  quoteUrl,
+  type PaymentQuote,
+} from "./pay402.js";
 import {
   appendLeafHex,
   formatNotesTable,
@@ -61,17 +68,27 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SDK_ROOT = join(HERE, "..");
 
 export const DEFAULT_RELAYER_URL = "http://127.0.0.1:8787";
+export const DEVNET_USDC_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+export const DEVNET_USDC_FAUCET_URL = "https://faucet.circle.com/";
+
+export function assertNotDevnetUsdc(mint: PublicKey): void {
+  if (mint.toBase58() === DEVNET_USDC_MINT) {
+    throw new Error(
+      `Devnet USDC is Circle-issued and cannot be minted by this wallet. Request it from ${DEVNET_USDC_FAUCET_URL}.`,
+    );
+  }
+}
 
 /** Live Devnet vault from `notes/devnet.md`. User ATAs are derived from the CLI wallet. */
 export const DEVNET_FIXED = {
-  programId: "74UW993wrDasAMyBQ53PjHpYLK5vMkWbRRWFZ7kCmM3G",
+  programId: "Ft3nphDiUCyS1deHnt8v7QbsLTUbRqRSyLnymsV6H5k",
   authority: "9sLGgVEotwD8gJgL5HhJdP7w61zeCrJ25NNkJPM3BAaX",
-  globalConfig: "BQbrv7CVnh571XjvGv4SMfo5beUcrgF3wtsHrzWAU3CY",
-  vault: "A3h8dhmMipthngLSS5AmhsxYvt9sbgLmuUf1wfpJDqmd",
-  mintA: "DNNkZidPWCHxoyuaQ3h5N8FUCWaJZddEYvF7JyHHKbVE",
+  globalConfig: "DGrB2v77LNfHZyusojMznTDijM7C4eyDRNE3pdziEVJ7",
+  vault: "HC7u63ReuLFCnzQ2Dsggi8WBdRbhrBg3UrUBReGReEiH",
+  mintA: DEVNET_USDC_MINT,
   mintB: "HfgizYEd9aVxk6hAXjEtoac1jcVHA7KyrqyJYdm5wqzg",
-  vaultTokenA: "EVmRfTNFecvTBtW8Zcv5BrQJwZTA5HbSJMVBUJTEdTGQ",
-  vaultTokenB: "8wBhwWC9c52D2qgSzYxNsCEN2YMJgsM916c8kBFrMTso",
+  vaultTokenA: "9i6JyswUKPdVfSXrJQWYsQZjGnQELHLoQBieQWLmP7jy",
+  vaultTokenB: "7zaro8a1mLqX4Z2J5cHJfGQnY3CmsXiG75wJnCvdQWEH",
 };
 
 export function agentCluster(): "localnet" | "devnet" {
@@ -181,12 +198,19 @@ export async function fetch402Quote(
 
 export async function post402Pay(
   relayerUrl: string,
-  journal: Buffer,
-): Promise<{ paid: boolean; nullifier_hex: string; amount: number }> {
+  invoiceId: string,
+  signature: string,
+): Promise<{
+  paid: boolean;
+  invoice_id: string;
+  signature: string;
+  nullifier_hex: string;
+  amount: number;
+}> {
   const res = await fetch(payUrl(relayerUrl), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(journalToPayBody(journal)),
+    body: JSON.stringify(invoicePayBody(invoiceId, signature)),
   });
   const text = await res.text();
   if (!res.ok) {
@@ -194,6 +218,8 @@ export async function post402Pay(
   }
   return JSON.parse(text) as {
     paid: boolean;
+    invoice_id: string;
+    signature: string;
     nullifier_hex: string;
     amount: number;
   };
@@ -251,6 +277,22 @@ export async function depositMintA(
   const program = createProgram(provider);
   const wallet = loadKeypairWallet();
   const mintA = new PublicKey(ctx.bundle.mintA);
+  const userTokenA = new PublicKey(ctx.bundle.userTokenA);
+  if (mintA.toBase58() === DEVNET_USDC_MINT) {
+    const userAta = await ensureUserAta(
+      provider.connection,
+      wallet.publicKey,
+      mintA,
+      wallet.publicKey,
+      (tx) => provider.sendAndConfirm(tx),
+    );
+    const userToken = await getAccount(provider.connection, userAta);
+    if (userToken.amount < amount) {
+      throw new Error(
+        `Insufficient Devnet USDC. Fund ${wallet.publicKey.toBase58()} from ${DEVNET_USDC_FAUCET_URL} before depositing.`,
+      );
+    }
+  }
   const secret = randomBytes(32);
   const userAddress = Uint8Array.from(wallet.publicKey.toBytes());
   const assetIdMint = Uint8Array.from(mintA.toBytes());
@@ -264,7 +306,7 @@ export async function depositMintA(
       vault,
       depositLeaf,
       vaultToken: new PublicKey(ctx.bundle.vaultTokenA),
-      userToken: new PublicKey(ctx.bundle.userTokenA),
+      userToken: userTokenA,
     },
     leaf,
     amount,
@@ -317,6 +359,14 @@ export async function mintAToUser(
   amount: bigint,
 ): Promise<{ sig: string; amount: string; userTokenA: string }> {
   if (amount <= 0n) throw new Error("amount must be positive");
+  if (
+    agentCluster() === "devnet" ||
+    new PublicKey(ctx.bundle.mintA).toBase58() === DEVNET_USDC_MINT
+  ) {
+    throw new Error(
+      `Devnet Token A is Circle-issued USDC and cannot be minted by this wallet. Request USDC from ${DEVNET_USDC_FAUCET_URL}.`,
+    );
+  }
   const provider = createLocalhostProvider({
     setGlobal: false,
     url: ctx.rpcUrl,
@@ -420,7 +470,13 @@ export type BuyResult =
       quote: PaymentQuote;
       note: StoredNote;
       settleSig: string;
-      pay: { paid: boolean; nullifier_hex: string; amount: number };
+      pay: {
+        paid: boolean;
+        invoice_id: string;
+        signature: string;
+        nullifier_hex: string;
+        amount: number;
+      };
       change?: StoredNote;
       rootSig: string | "exists" | "spend-all";
     };
@@ -496,6 +552,10 @@ export async function buyMintB(
 
   const mintHex = bytes32ToHex(Uint8Array.from(new PublicKey(ctx.bundle.mintA).toBytes()));
   const quote = await fetch402Quote(ctx.relayerUrl, amount, mintHex);
+  const invoiceId = invoiceIdToBytes(quote.invoice_id);
+  if (quote.expires_at <= Math.floor(Date.now() / 1000)) {
+    throw new Error("402 invoice expired before proving");
+  }
   const quoteMint = quote.mint_hex.replace(/^0x/i, "").toLowerCase();
   const wantMint = mintHex.replace(/^0x/i, "").toLowerCase();
   if (quoteMint !== wantMint) {
@@ -541,6 +601,7 @@ export async function buyMintB(
       leafIndex: packed.leafIndex,
       requestedSwapAmount: quoteAmt,
       leaf: packed.leaf,
+      invoiceId,
     }),
   );
   timer.mark("witness");
@@ -560,6 +621,9 @@ export async function buyMintB(
     throw new Error(
       `journal amount ${pub.requestedSwapAmount} ≠ 402 quote ${quoteAmt}`,
     );
+  }
+  if (!pub.invoiceId.equals(invoiceId)) {
+    throw new Error("proof invoice ID does not match the 402 quote");
   }
 
   const provider = createLocalhostProvider({
@@ -619,7 +683,7 @@ export async function buyMintB(
     saveAgentState(state, ctx.statePath);
   }
 
-  const pay = await post402Pay(ctx.relayerUrl, bundle.journal);
+  const pay = await post402Pay(ctx.relayerUrl, quote.invoice_id, settleSig);
 
   return {
     kind: "ok",

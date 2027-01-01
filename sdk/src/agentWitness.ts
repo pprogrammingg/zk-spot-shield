@@ -15,6 +15,7 @@ export type AgentWitnessFile = {
   asset_id_mint_hex: string;
   balance: number;
   requested_swap_amount: number;
+  invoice_id_hex: string;
   expected_leaf_hex: string;
   leaves_hex: string[];
   leaf_index: number;
@@ -26,7 +27,11 @@ export function buildWitnessFile(args: {
   leafIndex: number;
   requestedSwapAmount: bigint;
   leaf: Uint8Array;
+  invoiceId: Uint8Array;
 }): AgentWitnessFile {
+  if (args.invoiceId.length !== 16) {
+    throw new Error("invoice ID must be 16 bytes");
+  }
   const bal =
     typeof args.note.balance === "number"
       ? BigInt(args.note.balance)
@@ -41,6 +46,7 @@ export function buildWitnessFile(args: {
     asset_id_mint_hex: bytes32ToHex(args.note.assetIdMint),
     balance: Number(bal),
     requested_swap_amount: Number(args.requestedSwapAmount),
+    invoice_id_hex: `0x${Buffer.from(args.invoiceId).toString("hex")}`,
     expected_leaf_hex: bytes32ToHex(args.leaf),
     leaves_hex: args.tree.toLeaves().map((l) => bytes32ToHex(l)),
     leaf_index: args.leafIndex,

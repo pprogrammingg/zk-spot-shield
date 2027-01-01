@@ -6,14 +6,17 @@ use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use tower_http::cors::{Any, CorsLayer};
 use uuid::Uuid;
 
+use crate::chain_verify::{SettleVerifier, VerifyError};
+use crate::invoice::LedgerError;
 use crate::pay402::{
-    accept_public_pay, delivered_banner, delivered_public_banner, describe_pay_attempt,
-    hex_decode_32, hex_encode, pay_banner, pay_public_banner, quote_banner, quote_for,
-    receipt_lookup_banner, PayLedger, PayPublicRequest, PayPublicResponse, PayRequest, PayResponse,
-    PublicPayLedger, QuoteSlot, PAID_BODY, PAID_PUBLIC_BODY,
+    accept_public_pay, delivered_banner, delivered_public_banner, hex_decode_32, hex_encode,
+    parse_invoice_id, pay_banner, pay_public_banner, quote_banner, quote_for_invoice,
+    receipt_lookup_banner, PayError, PayLedger, PayPublicRequest, PayPublicResponse, PayRequest,
+    PayResponse, PublicPayLedger, QuoteSlot, PAID_BODY, PAID_PUBLIC_BODY,
 };
 use crate::queue::{JobStatus, ProveQueue};
 
@@ -23,6 +26,7 @@ pub struct AppState {
     pub pay: PayLedger,
     pub pay_public: PublicPayLedger,
     pub quote: QuoteSlot,
+    pub settle_verifier: Option<Arc<dyn SettleVerifier>>,
 }
 
 #[derive(Serialize)]
@@ -115,6 +119,7 @@ async fn get_job(
 struct ResourceQuery {
     nullifier: Option<String>,
     signature: Option<String>,
+    invoice_id: Option<String>,
     amount: Option<u64>,
     mint: Option<String>,
 }
@@ -123,6 +128,7 @@ struct ResourceQuery {
 struct PaidResource {
     data: &'static str,
     nullifier_hex: String,
+    invoice_id: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -155,17 +161,46 @@ async fn paid_resource(
     }
     if let Some(raw) = q.nullifier.as_deref() {
         if let Some(nf) = hex_decode_32(raw) {
-            if state.pay.is_paid(&nf).await {
-                tracing::info!("{}", delivered_banner(&nf));
-                return Json(PaidResource {
-                    data: PAID_BODY,
-                    nullifier_hex: hex_encode(&nf),
-                })
-                .into_response();
+            match state.pay.is_paid(&nf) {
+                Ok(true) => {
+                    tracing::info!("{}", delivered_banner(&nf));
+                    return Json(PaidResource {
+                        data: PAID_BODY,
+                        nullifier_hex: hex_encode(&nf),
+                        invoice_id: None,
+                    })
+                    .into_response();
+                }
+                Ok(false) => {}
+                Err(e) => {
+                    tracing::error!("402 receipt lookup failed: {e:?}");
+                    return StatusCode::SERVICE_UNAVAILABLE.into_response();
+                }
             }
             tracing::info!("{}", receipt_lookup_banner(&nf, false));
         } else {
             tracing::info!("402 receipt lookup — not a 32-byte nullifier ({raw})");
+        }
+    }
+    if let Some(raw) = q.invoice_id.as_deref() {
+        let Some(invoice_id) = parse_invoice_id(raw) else {
+            return (StatusCode::BAD_REQUEST, "invoice_id must be 16-byte hex").into_response();
+        };
+        match state.pay.is_invoice_paid(&invoice_id) {
+            Ok(true) => {
+                tracing::info!("402 invoice receipt delivered ({invoice_id})");
+                return Json(PaidResource {
+                    data: PAID_BODY,
+                    nullifier_hex: String::new(),
+                    invoice_id: Some(format!("0x{invoice_id}")),
+                })
+                .into_response();
+            }
+            Ok(false) => {}
+            Err(e) => {
+                tracing::error!("402 invoice lookup failed: {e:?}");
+                return StatusCode::SERVICE_UNAVAILABLE.into_response();
+            }
         }
     }
 
@@ -185,11 +220,23 @@ async fn paid_resource(
     if q.amount.is_some() || q.mint.is_some() {
         state.quote.set(amount, mint).await;
     }
+    let invoice = match state.pay.issue(amount, mint) {
+        Ok(invoice) => invoice,
+        Err(e) => {
+            tracing::error!("402 invoice issue failed: {e:?}");
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
+    };
     tracing::info!("{}", quote_banner(amount, &mint));
     (
         StatusCode::PAYMENT_REQUIRED,
         [("payment-required", "zk-spot-shield; unlock=nullifier")],
-        Json(quote_for(amount, mint)),
+        Json(quote_for_invoice(
+            amount,
+            mint,
+            &invoice.id,
+            invoice.expires_at,
+        )),
     )
         .into_response()
 }
@@ -198,26 +245,86 @@ async fn pay_402(
     State(state): State<AppState>,
     Json(body): Json<PayRequest>,
 ) -> Result<Json<PayResponse>, (StatusCode, String)> {
-    let (amount, mint) = state.quote.get().await;
-    let (inspect, parsed) = describe_pay_attempt(&body.journal_base64, amount, mint);
-    let public = match parsed {
-        Ok(p) => {
-            tracing::info!("{inspect}");
-            p
-        }
-        Err(e) => {
-            tracing::warn!("{inspect}");
-            tracing::warn!("402 pay rejected: {}", e.status_msg().1);
-            return Err(e.status_msg());
-        }
+    let invoice_id =
+        parse_invoice_id(&body.invoice_id).ok_or_else(|| PayError::InvoiceId.status_msg())?;
+    let signature = body.signature.trim();
+    if signature.is_empty() || signature.len() > 128 {
+        return Err(PayError::Signature.status_msg());
     };
-    state.pay.mark_paid(public.nullifier).await;
-    tracing::info!("{}", pay_banner(public.requested_swap_amount, &public.nullifier));
+    let invoice = state.pay.get(&invoice_id).map_err(map_ledger_error)?;
+    if let Some((paid_signature, nullifier)) =
+        state.pay.receipt(&invoice_id).map_err(map_ledger_error)?
+    {
+        if paid_signature != signature {
+            return Err(PayError::AlreadyPaid.status_msg());
+        }
+        return Ok(Json(PayResponse {
+            paid: true,
+            invoice_id: format!("0x{}", invoice.id),
+            signature: paid_signature,
+            nullifier_hex: hex_encode(&nullifier),
+            amount: invoice.amount,
+        }));
+    }
+    if invoice.is_expired().map_err(map_ledger_error)? {
+        return Err(PayError::InvoiceExpired.status_msg());
+    }
+    let verifier = state
+        .settle_verifier
+        .as_ref()
+        .ok_or_else(|| PayError::ChainUnavailable.status_msg())?;
+    let public = verifier
+        .verify_settle(signature, &invoice)
+        .await
+        .map_err(map_verify_error)?;
+    let retry = state
+        .pay
+        .fulfill(&invoice, signature, &public.nullifier)
+        .map_err(map_ledger_error)?;
+    if retry {
+        tracing::info!("402 idempotent retry for invoice {}", invoice.id);
+    }
+    tracing::info!(
+        "{}",
+        pay_banner(
+            public.requested_swap_amount,
+            &public.nullifier,
+            signature,
+            &invoice.id
+        )
+    );
     Ok(Json(PayResponse {
         paid: true,
+        invoice_id: format!("0x{}", invoice.id),
+        signature: signature.to_owned(),
         nullifier_hex: hex_encode(&public.nullifier),
         amount: public.requested_swap_amount,
     }))
+}
+
+fn map_ledger_error(error: LedgerError) -> (StatusCode, String) {
+    let pay_error = match error {
+        LedgerError::Database(message) => PayError::Database(message),
+        LedgerError::Missing => PayError::InvoiceMissing,
+        LedgerError::Expired => PayError::InvoiceExpired,
+        LedgerError::AlreadyPaid => PayError::AlreadyPaid,
+        LedgerError::NullifierAlreadyPaid => PayError::NullifierAlreadyPaid,
+    };
+    pay_error.status_msg()
+}
+
+fn map_verify_error(error: VerifyError) -> (StatusCode, String) {
+    match error {
+        VerifyError::Unavailable(message) => {
+            tracing::error!("402 chain verifier unavailable: {message}");
+            PayError::ChainUnavailable.status_msg()
+        }
+        VerifyError::NotConfirmed => PayError::NotConfirmed.status_msg(),
+        VerifyError::Invalid(message) => {
+            tracing::warn!("402 settle rejected: {message}");
+            PayError::InvalidSettle(message).status_msg()
+        }
+    }
 }
 
 async fn pay_402_public(
@@ -306,18 +413,57 @@ mod tests {
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
-    async fn test_app() -> Router {
+    #[derive(Clone)]
+    struct TestVerifier;
+
+    #[async_trait::async_trait]
+    impl SettleVerifier for TestVerifier {
+        async fn verify_settle(
+            &self,
+            signature: &str,
+            invoice: &crate::invoice::Invoice,
+        ) -> Result<zk_spot_shield::journal::JournalPublic, VerifyError> {
+            if signature != format!("tx-{}", invoice.id) {
+                return Err(VerifyError::Invalid(
+                    "signature does not prove this invoice".into(),
+                ));
+            }
+            let mut invoice_id = [0u8; 16];
+            for (index, byte) in invoice_id.iter_mut().enumerate() {
+                *byte = u8::from_str_radix(&invoice.id[index * 2..index * 2 + 2], 16)
+                    .expect("generated invoice hex");
+            }
+            Ok(zk_spot_shield::journal::JournalPublic {
+                requested_swap_amount: invoice.amount,
+                asset_id_mint: invoice.mint,
+                nullifier: [7; 32],
+                merkle_root: [8; 32],
+                change_amount: 0,
+                change_leaf: [0; 32],
+                invoice_id,
+            })
+        }
+    }
+
+    async fn test_app_with_pay() -> (Router, crate::invoice::InvoiceLedger) {
         let (queue, rx) = ProveQueue::new();
         let q = queue.clone();
         tokio::spawn(async move {
             crate::queue::run_worker(q, rx, None, crate::fees::FeeConfig::default()).await
         });
-        app_router(AppState {
+        let pay = crate::invoice::InvoiceLedger::in_memory().expect("invoice DB");
+        let app = app_router(AppState {
             queue,
-            pay: crate::pay402::PayLedger::default(),
+            pay: pay.clone(),
             pay_public: crate::pay402::PublicPayLedger::default(),
             quote: crate::pay402::QuoteSlot::default(),
-        })
+            settle_verifier: Some(Arc::new(TestVerifier)),
+        });
+        (app, pay)
+    }
+
+    async fn test_app() -> Router {
+        test_app_with_pay().await.0
     }
 
     #[tokio::test]
@@ -383,13 +529,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn http_402_then_pay_with_fixture_journal() {
-        use base64::Engine;
-        let journal = std::fs::read(
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../zk-circuit/fixtures/happy/journal.bin"),
-        )
-        .unwrap();
+    async fn http_402_then_pay_with_confirmed_invoice_settle() {
         let app = test_app().await;
         let unpaid = app
             .clone()
@@ -421,28 +561,30 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("settle_shielded_spot"));
+        let invoice_id = q["invoice_id"].as_str().unwrap();
+        assert!(invoice_id.starts_with("0x"));
+        let signature = format!("tx-{}", invoice_id.trim_start_matches("0x"));
 
-        let b64 = base64::engine::general_purpose::STANDARD.encode(&journal);
-        let pay = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/402/pay")
-                    .header("content-type", "application/json")
-                    .body(Body::from(format!(r#"{{"journal_base64":"{b64}"}}"#)))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
+        let pay_request = || {
+            Request::builder()
+                .method("POST")
+                .uri("/402/pay")
+                .header("content-type", "application/json")
+                .body(Body::from(format!(
+                    r#"{{"invoice_id":"{invoice_id}","signature":"{signature}"}}"#
+                )))
+                .unwrap()
+        };
+        let pay = app.clone().oneshot(pay_request()).await.unwrap();
         assert_eq!(pay.status(), StatusCode::OK);
         let paid_body: serde_json::Value =
             serde_json::from_slice(&pay.into_body().collect().await.unwrap().to_bytes()).unwrap();
         let nf = paid_body["nullifier_hex"].as_str().unwrap();
-        assert!(!paid_body["nullifier_hex"]
-            .as_str()
-            .unwrap()
-            .contains("wallet"));
+        assert_eq!(paid_body["invoice_id"], invoice_id);
+        assert_eq!(paid_body["signature"], signature);
+
+        let retry = app.clone().oneshot(pay_request()).await.unwrap();
+        assert_eq!(retry.status(), StatusCode::OK);
 
         let ok = app
             .oneshot(
@@ -460,16 +602,48 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn http_402_custom_amount_mint_then_pay() {
-        use base64::Engine;
-        let mut journal = std::fs::read(
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../zk-circuit/fixtures/happy/journal.bin"),
-        )
-        .unwrap();
-        journal[0..8].copy_from_slice(&100_000u64.to_le_bytes());
+    async fn paid_invoice_retry_succeeds_after_expiry_without_rpc() {
+        let (app, pay) = test_app_with_pay().await;
+        let unpaid = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/402/resource")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let q: serde_json::Value =
+            serde_json::from_slice(&unpaid.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        let invoice_id = q["invoice_id"].as_str().unwrap();
+        let signature = format!("tx-{}", invoice_id.trim_start_matches("0x"));
+        let request = || {
+            Request::builder()
+                .method("POST")
+                .uri("/402/pay")
+                .header("content-type", "application/json")
+                .body(Body::from(format!(
+                    r#"{{"invoice_id":"{invoice_id}","signature":"{signature}"}}"#
+                )))
+                .unwrap()
+        };
+        assert_eq!(
+            app.clone().oneshot(request()).await.unwrap().status(),
+            StatusCode::OK
+        );
+        let id = invoice_id.trim_start_matches("0x");
+        pay.expire_for_test(id).expect("expire paid invoice");
+        assert_eq!(
+            app.oneshot(request()).await.unwrap().status(),
+            StatusCode::OK
+        );
+    }
+
+    #[tokio::test]
+    async fn rejects_forged_journal_wrong_invoice_and_nullifier_replay() {
         let mint = [0xab; 32];
-        journal[8..40].copy_from_slice(&mint);
         let mint_hex = crate::pay402::hex_encode(&mint);
         let app = test_app().await;
 
@@ -489,20 +663,85 @@ mod tests {
                 .unwrap();
         assert_eq!(q["amount"], 100000);
         assert_eq!(q["mint_hex"], mint_hex);
+        let invoice_id = q["invoice_id"].as_str().unwrap();
+        let signature = format!("tx-{}", invoice_id.trim_start_matches("0x"));
 
-        let b64 = base64::engine::general_purpose::STANDARD.encode(&journal);
-        let pay = app
+        let forged_journal = app
+            .clone()
             .oneshot(
                 Request::builder()
                     .method("POST")
                     .uri("/402/pay")
                     .header("content-type", "application/json")
-                    .body(Body::from(format!(r#"{{"journal_base64":"{b64}"}}"#)))
+                    .body(Body::from(r#"{"journal_base64":"ZmFrZQ=="}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(forged_journal.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        let wrong_invoice = format!("0x{}", "5a".repeat(16));
+        let wrong = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/402/pay")
+                    .header("content-type", "application/json")
+                    .body(Body::from(format!(
+                        r#"{{"invoice_id":"{wrong_invoice}","signature":"{signature}"}}"#
+                    )))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(wrong.status(), StatusCode::NOT_FOUND);
+
+        let pay = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/402/pay")
+                    .header("content-type", "application/json")
+                    .body(Body::from(format!(
+                        r#"{{"invoice_id":"{invoice_id}","signature":"{signature}"}}"#
+                    )))
                     .unwrap(),
             )
             .await
             .unwrap();
         assert_eq!(pay.status(), StatusCode::OK);
+
+        let second = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/402/resource?amount=100000&mint={mint_hex}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let second: serde_json::Value =
+            serde_json::from_slice(&second.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        let second_id = second["invoice_id"].as_str().unwrap();
+        let replay = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/402/pay")
+                    .header("content-type", "application/json")
+                    .body(Body::from(format!(
+                        r#"{{"invoice_id":"{second_id}","signature":"tx-{}"}}"#,
+                        second_id.trim_start_matches("0x")
+                    )))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(replay.status(), StatusCode::CONFLICT);
     }
 
     #[tokio::test]

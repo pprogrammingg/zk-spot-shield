@@ -10,7 +10,9 @@ use anchor_spl::token::{self, Token, TokenAccount, Transfer};
 
 use crate::{
     error::ErrorCode,
-    journal::{JournalPublic, JOURNAL_BYTE_LEN_WITH_CHANGE},
+    journal::{
+        JournalPublic, JOURNAL_BYTE_LEN_WITH_CHANGE, JOURNAL_BYTE_LEN_WITH_CHANGE_AND_INVOICE,
+    },
     state::{CleanFundsRoot, DepositLeafAccount, GlobalConfig, NullifierAccount, VaultState},
     verify_sp1::{verify_sp1_groth16_v6, SP1_V6_PROOF_BYTE_LEN},
     CLEAN_FUNDS_ROOT_SEED_PREFIX, DEPOSIT_LEAF_SEED_PREFIX, GLOBAL_CONFIG_SEED,
@@ -27,7 +29,10 @@ pub struct ChangeNoteEvent {
 
 /// Happy-path fixture sizes (`notes/budgets.md`).
 pub const SETTLE_PROOF_BYTE_LEN: usize = SP1_V6_PROOF_BYTE_LEN;
+/// Current happy-path fixture journal length (legacy; no invoice ID).
 pub const SETTLE_JOURNAL_BYTE_LEN: usize = JOURNAL_BYTE_LEN_WITH_CHANGE;
+/// Largest journal supported by the current guest (change note + invoice ID).
+pub const SETTLE_JOURNAL_MAX_BYTE_LEN: usize = JOURNAL_BYTE_LEN_WITH_CHANGE_AND_INVOICE;
 
 /// Journal layout: amount(8) | mint(32) | nullifier(32) | merkle_root(32).
 const JOURNAL_NULLIFIER_OFFSET: usize = 8 + 32;

@@ -14,7 +14,7 @@ Toy demo: spend **100**, keep change **900**. Journal is **144 bytes**. `vk.byte
 
 Spend-all still encodes a **104-byte** journal (`change_amount = 0`); that encoding is not this Groth16 pack.
 
-To regenerate proof artifacts (needs `$PROVE` and a root `.env`): see [`prove_network.md`](../../further_explanations/prove_network.md).
+To regenerate proof artifacts (needs `$PROVE` and a root `.env`): see [network proving setup](../../../notes/proving.md#network-credentials-and-prove-balance).
 
 ```bash
 SP1_USE_NETWORK=1 SP1_PROVER=network SP1_GROTH16=1 RUST_LOG=info \

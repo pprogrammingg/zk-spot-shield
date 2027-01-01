@@ -1,12 +1,62 @@
 # Devnet
 
-Operator record. Until these tables are filled, localnet and LiteSVM stay the default.
+Localnet and LiteSVM remain the default. The active Devnet deployment is the
+fresh USDC program below; the earlier toy-token deployment is retained as a
+separate historical record.
 
 Env template: [`scripts/devnet.env.example`](../scripts/devnet.env.example). Copy to a gitignored repo-root `.env` or export in the shell. Never commit keypairs.
 
 `npm run test:e2e` / `sdk/scripts/e2e-localnet.ts` is **local validator only**. Do not point it at `api.devnet.solana.com`.
 
-Tag `v1.0.0-devnet` is on `30c35d7`. Paste Explorer URLs with `?cluster=devnet`.
+## Active Devnet deployment: Circle USDC
+
+The new deployment uses a separate program ID, config, and vault. It does not
+upgrade or migrate the previous program or its toy-token vault.
+
+| Field | Value |
+| --- | --- |
+| Program ID | `Ft3nphDiUCyS1deHnt8v7QbsLTUbRqRSyLnymsV6H5k` |
+| ProgramData | `EZ98bupbk6sjxEPeuzvBRm3BFKYqwYJmNJkaPr8VGfSj` |
+| Upgrade authority | `9sLGgVEotwD8gJgL5HhJdP7w61zeCrJ25NNkJPM3BAaX` |
+| Last deployed slot | `536595046` (invoice-journal upgrade; initial USDC deploy was `528156136`) |
+| Deployed binary SHA-256 | `8a007a417cac7904588ceb3a3cd26428048adcd17bf83dfefb9c55093f3f83bc` (dump matches local build; initial USDC binary was `f99f2f56…`) |
+| Upgrade tx (invoice journals) | `jNQrHZEmkTeqiUCyiNWn6JKZi3zfjFkeqXawV9XkcaCgPnevcmcpqRYvVHQyRfBe356a22fnJq7E9wrH5krXL4M` |
+| On-chain `vkey_hash` (invoice-bound guest) | `0x0026fbe3d23a00f2111d64dc0165265b9d698d38b76141f6d0e0b98cd4f3dca1` |
+| `set_vkey_hash` tx | `4wX6TNfous6Z3hdrtbSdqVm8wRmGBAt8tDVsCupBRTPjc28MnoQNs774bgXJ6hQsMpiiwxm3iaYHrC6cbSfkCLgP` |
+| `GlobalConfig` | `DGrB2v77LNfHZyusojMznTDijM7C4eyDRNE3pdziEVJ7` |
+| Initial `CleanFundsRoot` | `DR2LCxg2q3SbSn4mUuBNW7FNNf8opuY6q7ToZDKHCnrD` |
+| Config / root txs | `4KHCxaPXdxBAgcnFHMukKoGtbnQaouHKraRLmvboU2HnWUfV4pg9YCZSVmjYsqb8Sc7h42xdwKFGzSVAz56YDPiz` / `2ioU1N4hMYKVdsAoBrh6gNfYYmbQDJpwwJ99vRbxD1qnbXQY27bJ2NqsLaTjJJb1WKeAQLcc7GALH4iWDDzCjxZe` |
+| Vault | `HC7u63ReuLFCnzQ2Dsggi8WBdRbhrBg3UrUBReGReEiH` |
+| Vault init tx | `31uCVcZj94aR9q1SeZuFGUTLDwLf3vivkC5o56QoK5rNvTkZDEKnm38gk5nDiJGXev6iMgaP3uezCWF8Vhs8L6jb` |
+| Token A | Circle Devnet USDC `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`; classic SPL Token; 6 decimals |
+| Token B | Controlled Devnet test mint `HfgizYEd9aVxk6hAXjEtoac1jcVHA7KyrqyJYdm5wqzg`; 6 decimals |
+| Set mints / create ATAs txs | `3MhfPUadKbiLhs62Fp81jjqAbezvTKackeRRGk62jKCigTcxzogHenWUDcMmQD3kTZpvs88BHTjKHN71JEiverSA` / `27NrmucRX4XthmLxpEh1mY46xdEhv2ZE3BteTjhFjd4FiAH7byACm5Dh4769GzMNVcdouPTuketkrXZKCbTYQFi1` |
+| Vault token ATA A / B | `9i6JyswUKPdVfSXrJQWYsQZjGnQELHLoQBieQWLmP7jy` / `7zaro8a1mLqX4Z2J5cHJfGQnY3CmsXiG75wJnCvdQWEH` |
+| Current reserves | `0` USDC / `0` test Token B |
+| Explorer | https://explorer.solana.com/address/Ft3nphDiUCyS1deHnt8v7QbsLTUbRqRSyLnymsV6H5k?cluster=devnet |
+
+The new program keypair is local-only and gitignored at
+`target/deploy/zk_spot_shield-usdc-keypair.json`. Never replace the old
+`target/deploy/zk_spot_shield-keypair.json`.
+
+The USDC mint's on-chain metadata reports 6 decimals and Circle-controlled mint
+and freeze authorities. The Devnet deploy wallet currently has no Circle USDC,
+so no funded USDC deposit or settle has been run yet. Obtain test USDC from
+[Circle's faucet](https://faucet.circle.com/) before running deposit/public-swap
+cases. Project scripts and the agent never call `mintTo` for Devnet USDC.
+
+The old note state is preserved in `sdk/.agent-state-devnet.json`. The new USDC
+agent uses `sdk/.agent-state-devnet-usdc.json`; Devnet E2E markers are isolated
+in `sdk/.devnet-e2e-usdc-done.json`.
+
+## Historical toy-token deployment (preserved; do not use for active Devnet)
+
+The sections below document the original `74UW…` deployment and its toy
+Token A. It remains unchanged with its old vault and balances. Do not run these
+historical instructions against the active USDC deployment.
+
+The historical `v1.0.0-devnet` tag points to `30c35d7`. Paste Explorer URLs
+with `?cluster=devnet`.
 
 ## Hash the binary
 
