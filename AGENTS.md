@@ -4,7 +4,7 @@ Guidance for AI agents working in **zk-spot-shield**.
 
 ## Read first
 
-1. `roadmap.md` — current Day / Exit criteria
+1. `roadmap.json` — Day goals; done Days first, open Days in work order; current Day = first `done: false`
 2. `README.md` — install + toolchain verify
 3. `.cursor/rules/` — persistent project rules (MDC)
 

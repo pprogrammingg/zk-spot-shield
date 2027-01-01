@@ -9,7 +9,7 @@ If you change behavior, layout, or a public claim, update the pages in the table
 
 Public site is `docs/` (MkDocs). Engineer notes are `notes/` and the root `README.md`. The attack table lives only in `docs/security.md`.
 
-Day numbers belong in `roadmap.md`, not in code comments, `docs/`, or `notes/`.
+Day numbers belong in `roadmap.json`, not in code comments, `docs/`, or `notes/`.
 
 ## Map (edit → open)
 
@@ -23,14 +23,14 @@ Day numbers belong in `roadmap.md`, not in code comments, `docs/`, or `notes/`.
 | Relayer, 402, fee payer | `docs/architecture.md` phase E, `docs/security.md` A16, `notes/relayer-economics.md` |
 | SDK / UI submit path | `docs/architecture.md` phase A, `docs/index.md` status, `ui/README.md` |
 | Compute units / ix byte size | `notes/budgets.md`, root README measured-cost table |
-| Roadmap rank / “next Day” | `roadmap.md` calendar **and** `docs/index.md` status row (no Day numbers in `docs/`) |
+| Roadmap rank / “next Day” | `roadmap.json` **and** `docs/index.md` status row (no Day numbers in `docs/`) |
 | `docs/articles/*.md` (Write pack) | matching `docs/articles/*.html` — keep copy in sync; MD uses `IMAGE:` / `VIDEO:` path placeholders |
 
 ## How to decide
 
 1. Name the **user-visible claim** you changed (e.g. “settle still debit the user’s mint A”).
 2. Grep `docs/` and `notes/` for that claim (old SPL legs, “upcoming” vault-only, “planned” root register).
-3. Fix every hit so shipped vs upcoming matches `roadmap.md`. Prefer one sentence over a new page.
+3. Fix every hit so shipped vs upcoming matches `roadmap.json`. Prefer one sentence over a new page.
 4. If a threat-model ID (A01–A25) is involved, edit `docs/security.md` only.
 
 ## Do not

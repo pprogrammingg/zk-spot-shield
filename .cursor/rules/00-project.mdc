@@ -17,15 +17,15 @@ Solana + Anchor program that settles spot swaps after SP1 Groth16 verification. 
 - `sdk/` — TypeScript SDK (Anchor provider, Merkle, prove bridge, settle E2E)
 - `ui/` — React + TypeScript + Vite swap screen (self-submit default)
 - `Anchor.toml` + root `Cargo.toml` — workspace source of truth
-- `roadmap.md` — session checklist; mark `[x]` only when Exit passes
+- `roadmap.json` — Day goals (`day`, `title`, `epic`, `done`); set `done: true` only when the goal is verified
 - `.github/workflows/` — unit + security CI must stay green (see `05-tests-security.mdc`)
 - `docs/` — public docs site (MkDocs); `docs/glossary.md` is the term map (owner vs payer vs authority, etc.)
 - After behavior changes, update the matching docs (see `08-docs-sync.mdc`)
 
 ## Stack pins
 
-- Anchor `1.1.x`, Solana/Agave CLI on PATH, SP1 via `cargo prove` / `sp1up`
-- Host/workspace rustc: `rust-toolchain.toml` (1.94.1 for `sp1-sdk`). Program crate MSRV is `1.87` (≤ Solana platform ~1.89); do not set the program crate to 1.94+
+- Anchor `1.2.x`, Solana/Agave CLI resolved by AVM, SP1 via `cargo prove` / `sp1up`
+- Host/workspace rustc: `rust-toolchain.toml` (1.97.1 for LiteSVM 0.18). Program crate MSRV is `1.89` (Anchor 1.2 minimum); keep it separate from the host toolchain
 - Localnet: `solana config get` → localhost; wallet `~/.config/solana/id.json`
 
 ## Do not
@@ -33,5 +33,5 @@ Solana + Anchor program that settles spot swaps after SP1 Groth16 verification. 
 - Do not nest the Anchor crate under a second `programs/` (e.g. `programs/foo/programs/...`)
 - Do not commit keypairs, ledgers, `.so` proofs, or SP1 device caches (see `.gitignore`)
 - Do not index `target/`, `.anchor/`, `test-ledger/`, or proof artifacts (see `.cursorignore`)
-- Do not expand scope past the current `roadmap.md` Day unless asked
+- Do not expand scope past the current `roadmap.json` Day unless asked
 - Prefer `AccountLoader` / `zero_copy` for large hot accounts; no heap-heavy account deserialize on settle path
