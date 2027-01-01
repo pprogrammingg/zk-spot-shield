@@ -12,8 +12,8 @@ Public fixture walkthrough: [`docs/tests.md`](./docs/tests.md). Commands after a
 | [Security](.github/workflows/security.yml) | `cargo audit` + `clippy -D warnings` on program / io / client / relayer. Weekly audit on Mondays. |
 | [Program tests](.github/workflows/program-tests.yml) | `anchor build` + LiteSVM `cargo test --tests`. Still no Succinct. |
 
-Rustc comes from `rust-toolchain.toml`. LiteSVM is pinned `=0.10.0`; do not merge lone bumps to 0.15+.
+Rustc comes from `rust-toolchain.toml`. LiteSVM and its compatible Agave crates use the minor lines in `programs/zk_spot_shield/Cargo.toml`; `Cargo.lock` records the tested patches.
 
 Invariant harness uses LiteSVM: `--lib` covers `apply_swap` arithmetic edges + mutated Groth16 bytes (no panic); `cargo test --tests` covers settle with random proof bytes (fail closed, reserves unchanged).
 
-Empty-tree path: [`further_explanations/merkle_trees.md`](./further_explanations/merkle_trees.md). Host execute / prove: [`notes/proving.md`](./notes/proving.md).
+Empty-tree path: [`notes/merkle_trees.md`](./notes/merkle_trees.md). Host execute / prove: [`notes/proving.md`](./notes/proving.md).

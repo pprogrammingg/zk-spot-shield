@@ -10,4 +10,5 @@ ignore = [
     "RUSTSEC-2026-0398", # zstd-safe 7.3 via sp1-sdk
     "RUSTSEC-2026-0403", # zstd-safe 7.3 via sp1-sdk
     "RUSTSEC-2026-0410", # zstd-sys 2.1 via sp1-sdk; wasm allocator N/A
+    "RUSTSEC-2026-0620", # curve25519-dalek 4.1.3 via Solana/SP1; no 4.x fix; AVX-512 only on nightly
 ]

@@ -1,6 +1,7 @@
 {
   // Extension-bundled RA + discover: follow rust-toolchain.toml (no server.path pin).
   "rust-analyzer.rustc.source": "discover",
+  "rust-analyzer.inlayHints.implicitDrops.enable": false,
   "files.exclude": {
     "**/.git": false,
     "**/.git/objects": true,

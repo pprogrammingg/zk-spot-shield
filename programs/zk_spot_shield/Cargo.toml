@@ -3,9 +3,9 @@ name = "zk_spot_shield"
 version = "0.1.0"
 description = "ZK-shielded spot settlement engine (Anchor program)"
 edition.workspace = true
-# Do not inherit workspace rust-version (1.94.1). `anchor build` uses Solana's
-# platform rustc (~1.89.0-dev); keep this ≤ that, and ≥ APIs we use (1.87+).
-rust-version = "1.87.0"
+# Do not inherit workspace rust-version. Anchor 1.2 requires Rust 1.89; the
+# host toolchain is newer for LiteSVM and does not change the SBF compiler.
+rust-version = "1.89.0"
 
 [lib]
 crate-type = ["cdylib", "lib"]
@@ -23,8 +23,9 @@ custom-panic = []
 
 [dependencies]
 # 1. Core Framework
-anchor-lang = "1.1.2"
-anchor-spl = "1.1.2"
+# Keep framework crates on the CLI minor; Cargo.lock records the tested patch.
+anchor-lang = "~1.2"
+anchor-spl = "~1.2"
 
 # 2. Zero-Copy RAM Management
 bytemuck = { version = "1.16", features = ["derive"] }
@@ -41,15 +42,15 @@ ark-ff-04 = { package = "ark-ff", version = "=0.4.2" }
 ark-serialize-04 = { package = "ark-serialize", version = "=0.4.2" }
 
 [dev-dependencies]
-# Stay on 0.10 until a coordinated Agave/LiteSVM bump. 0.15+ needs matching
-# solana-sysvar/wincode (0.5 vs 0.6) — Dependabot-only bumps fail clippy/tests.
-litesvm = "=0.10.0"
-solana-account = "3.2.0"
-solana-compute-budget-interface = "3.1.0"
-solana-message = "3.0.1"
-solana-transaction = "3.0.2"
-solana-signer = "3.0.0"
-solana-keypair = "3.0.1"
+# Keep the Agave/LiteSVM stack on compatible minor lines. Cargo.lock records
+# the tested patches; LiteSVM 0.18 uses Agave 4.3.x APIs.
+litesvm = "~0.18.2"
+solana-account = "~4.5"
+solana-compute-budget-interface = "~3.1"
+solana-message = "~4.5"
+solana-transaction = "~4.2"
+solana-signer = "~3.0"
+solana-keypair = "~3.1"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

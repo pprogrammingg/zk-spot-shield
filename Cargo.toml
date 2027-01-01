@@ -18,7 +18,7 @@ default-members = [
 
 [workspace.package]
 edition = "2021"
-rust-version = "1.94.1"
+rust-version = "1.97.1"
 
 [profile.release]
 opt-level = 3

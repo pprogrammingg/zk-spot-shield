@@ -37,11 +37,13 @@ pub struct SettleAccountKeys {
 
 impl SettleAccountKeys {
     pub fn to_anchor_accounts(&self, journal: &[u8]) -> SettleAccounts {
-        let change_leaf_account = zk_spot_shield::journal::JournalPublic::from_journal_bytes(journal)
-            .and_then(|p| p.change_note())
-            .map(|(leaf, _)| {
-                zk_spot_shield::state::DepositLeafAccount::find_pda(&zk_spot_shield::ID, &leaf).0
-            });
+        let change_leaf_account =
+            zk_spot_shield::journal::JournalPublic::from_journal_bytes(journal)
+                .and_then(|p| p.change_note())
+                .map(|(leaf, _)| {
+                    zk_spot_shield::state::DepositLeafAccount::find_pda(&zk_spot_shield::ID, &leaf)
+                        .0
+                });
         SettleAccounts {
             payer: self.fee_payer,
             global_config: self.global_config,
@@ -176,10 +178,7 @@ mod tests {
         assert_eq!(ix.accounts.len(), 12);
         assert_eq!(ix.accounts[9].pubkey, to_sol_pubkey(zk_spot_shield::ID));
         assert!(!ix.accounts[9].is_writable);
-        assert_eq!(
-            ix.accounts[10].pubkey,
-            to_sol_pubkey(anchor_spl::token::ID)
-        );
+        assert_eq!(ix.accounts[10].pubkey, to_sol_pubkey(anchor_spl::token::ID));
         assert_eq!(ix.accounts[0].pubkey, kp.pubkey());
         assert!(ix.accounts[0].is_signer);
         assert!(ix.accounts[0].is_writable);

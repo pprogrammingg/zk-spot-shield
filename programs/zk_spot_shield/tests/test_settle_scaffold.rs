@@ -734,8 +734,8 @@ fn settle_scaffold_fails_on_empty_proof() {
 }
 
 /// (LiteSVM harness): random/mutated proof bytes must fail closed — no verifier
-/// crash, vault reserves unchanged. Chose LiteSVM over Mollusk/Trident to keep the
-/// pinned `litesvm = 0.10` Agave stack (see `tests.md`).
+/// crash, vault reserves unchanged. Chose LiteSVM over Mollusk/Trident to keep
+/// the same Agave stack as the integration harness (see `tests.md`).
 #[test]
 fn settle_random_proof_bytes_fail_closed() {
     let program_id = zk_spot_shield::id();
