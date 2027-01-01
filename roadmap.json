@@ -544,5 +544,17 @@
     "title": "Improved backup: add wallet-signature note recovery (derive note secrets from one signature) alongside existing encrypted note backups",
     "epic": "note_backup",
     "done": false
+  },
+  {
+    "day": 97,
+    "title": "Upgrade sp1-sdk to 6.6+ to clear SP1-pinned unmaintained/unsound crates; rebuild guest, rotate vkey, re-run tests",
+    "epic": "dependency_hygiene",
+    "done": false
+  },
+  {
+    "day": 98,
+    "title": "Dependency tooling: cargo-deny, Dependabot/Renovate for Cargo.lock, prover host in its own lockfile, fail CI on unsound",
+    "epic": "dependency_hygiene",
+    "done": false
   }
 ]
