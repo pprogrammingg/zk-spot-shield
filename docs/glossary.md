@@ -23,7 +23,7 @@
 **Anchor**
 : A Rust framework for Solana programs. `#[program]` lists the instructions, `#[derive(Accounts)]` declares and validates each instruction's accounts, and `#[error_code]` defines error variants.
 
-**Protocol admin**
+**Protocol admin**{ #protocol-admin }
 : The admin pubkey on `GlobalConfig` (code field `authority`). Signs `pause` / `unpause`, `register_clean_funds_root`, `set_vault_mints`, and `set_vkey_hash`. Not the vault PDA and not an SPL token-account spender.
 
 **Bump**
@@ -86,7 +86,7 @@
 **PDA (Program Derived Address)**
 : An address derived from seeds and the program ID. No private key exists for it, so only the program can sign for it.
 
-**Rent-exempt deposit**
+**Rent-exempt deposit**{ #rent-exempt-deposit }
 : Lamports locked in an account so it stays alive. Proportional to the account's size, which is one reason sizes are kept tight.
 
 **`#[repr(C)]`**
@@ -107,9 +107,25 @@
 **System Program**
 : The built-in program that creates accounts and transfers SOL. `init` calls it under the hood.
 
+## Program accounts
+
+**`DepositLeafAccount`**{ #depositleafaccount }
+: One account **per note**, holding the note's `leaf`, `amount`, and `mint` (72 bytes, no wallet pubkey). Address: PDA `["deposit_leaf", leaf]`, so the same leaf can never be inserted twice. Created in two flows:
+
+- **Deposit** (`deposit_shielded`): the depositor pays the rent; the account records the new note's leaf. `DepositEvent` mirrors it in the logs.
+- **Settle with change** (`settle_shielded_spot`): after the proof verifies, the program creates one for the change note (`change_leaf`, `change_amount`), paid by the settle fee payer, and emits `ChangeNoteEvent`. Spend-all creates none.
+
+Clients rebuild the Merkle tree from these accounts (or their events). The amount is public, so note sizes are visible even though spends are not linked to deposits.
+
+**`CleanFundsRoot`**{ #cleanfundsroot }
+: One account **per approved Merkle root**, holding just that 32-byte `root`. Address: PDA `["clean_funds_root", root]`; its existence means the root is allow-listed. The root is computed off-chain: the client rebuilds the tree from the leaves (Poseidon, depth 20) and takes the tip. The protocol admin then registers it with `register_clean_funds_root` (admin pays rent). The agent does this after a deposit and after a settle that adds a change leaf, so the new note becomes spendable. Settle requires the account for the journal's `merkle_root` to exist. Registered roots never expire, so every insert that gets registered adds another account.
+
+**`NullifierAccount`**
+: One account **per spent note**, holding the 32-byte `nullifier`. Address: PDA `["nullifier", nullifier]`. Created by `settle_shielded_spot` with `init` (fee payer pays rent) after the proof verifies; if it already exists, `init` fails and the settle is rejected. That is the double-spend check: the same note always produces the same nullifier, but the nullifier does not reveal which note it came from.
+
 ## Zero-Knowledge
 
-**Circuit / guest**
+**Circuit / guest**{ #guest }
 : The program whose correct execution is being proven. Here, a Rust program compiled for the SP1 zkVM.
 
 **Commitment**
@@ -130,25 +146,76 @@
 **Journal (public values)**
 : The values the guest commits publicly. The toy Groth16 pack is 144 bytes: swap amount, mint, nullifier, Merkle root, `change_amount`, `change_leaf`. Spend-all encodes 104 bytes (`change_amount = 0`).
 
-**Note**
+**Note**{ #note }
 : A private commitment `Poseidon(secret, user_address, balance)` inserted as a Merkle leaf after deposit.
 
-**Change note**
+**Change note**{ #change-note }
 : The remainder after a partial spend. The old note is nullified; the guest binds a new leaf `Poseidon(secret, user_address, balance - amount)`. Spend-all (`change_amount = 0`) does not insert a remainder.
 
-**Leaf**
+**Leaf**{ #leaf }
 : A note's commitment: `Poseidon(secret, user_address, balance)`.
 
-**Leaf index**
+**Leaf index**{ #leaf-index }
 : A leaf's position in the tree. It decides which side each sibling sits on. Public when the leaf is inserted, private when proving, so a spend cannot be linked to its deposit.
 
-**Merkle path**
+**Merkle path**{ #merkle-path }
 : The sibling hashes needed to climb from one leaf to the root, plus which side each sibling sits on. 20 levels here.
 
-**Merkle root**
+**Merkle root**{ #merkle-root }
 : A single 32-byte hash representing the whole tree. Changing any leaf changes the root.
 
-**Nullifier**
+**Zero hash**{ #zero-hash }
+: The precomputed hash of an empty subtree at each level: `Z0` is an empty leaf, `Z1 = Poseidon(Z0, Z0)`, `Z2 = Poseidon(Z1, Z1)`, and so on. Empty parts of the tree are never stored; the program substitutes the zero hash for that level.
+
+**Frontier**{ #frontier }
+: The minimum state needed to append a leaf and compute the new root without storing any leaves: one 32-byte node per level (20 here), each the **latest left-hand node still waiting for its right partner**.
+
+Leaves are appended left to right, so each new leaf at slot `i` is either a **left** child (even index) or a **right** child (odd index) at every level on its way up:
+
+- **If the incoming node is a left child**: its right partner does not exist yet. Store it in `frontier[level]` (the next insert will need it), and hash it with the zero hash to keep climbing.
+- **If the incoming node is a right child**: its left partner is already complete and will never change. Take it from `frontier[level]`, hash the pair, and climb with the result. The right child itself is never stored: from now on it lives inside its parent.
+
+Pairs are always `(0,1)`, `(2,3)`, `(4,5)`... Level 0 of the frontier, as slots fill:
+
+```text
+insert s0 (left)  → frontier[0] = s0          parent = H(s0, Z0) for now
+insert s1 (right) → partner = frontier[0]=s0  parent P01 = H(s0, s1)   → frontier[1] = P01
+insert s2 (left)  → frontier[0] = s2          (s0 overwritten: it already lives inside P01)
+insert s3 (right) → partner = frontier[0]=s2  parent P23 = H(s2, s3)   → climbs with frontier[1]=P01
+```
+
+Why it helps: the program keeps 20 hashes (640 bytes) instead of up to 2^20 leaves (~32 MB, over Solana's 10 MB account limit), and each insert costs exactly 20 Poseidon hashes however full the tree is. The trade-off: the frontier can compute the **next root**, but not a **path** for an existing note. Clients still rebuild paths from the full list of leaves (an indexer or on-chain leaf accounts).
+
+In short: the frontier is the most recently filled left slot at each level.
+
+**Root history (known roots)**{ #root-history }
+: A fixed-size ring buffer of the last N tree roots (for example 100), stored on-chain next to the frontier. Every insert produces exactly one new top-of-tree root, pushes it in, and overwrites the oldest once the buffer is full. Internal nodes such as `P01` are never stored here. Settle accepts a proof only if its `merkle_root` is a known root. Tornado Cash calls the same check `isKnownRoot`.
+
+```text
+insert s0 → root R1 → history = [R1]
+insert s1 → root R2 → history = [R1, R2]
+insert s2 → root R3 → history = [R1, R2, R3]
+```
+
+Each entry is a snapshot of the **whole tree** after that insert, not a root belonging to one note: `R1` is the tree right after s0, and `R2`, `R3`, ... still include s0.
+
+A spend, step by step (Ali owns the note in slot 0):
+
+```text
+t=0s   Ali fetches all leaves [s0, s1] from the indexer
+       rebuilds the tree → expected_root = R2, path(s0) = [s1, Z1, Z2, …]
+       checks R2 is in the on-chain history ✓ → starts proving against R2
+t=20s  Hasan deposits s2  → chain root R3  → history = [R1, R2, R3]
+t=40s  Bob deposits s3    → chain root R4  → history = [R1, R2, R3, R4]
+t=60s  Ali's proof lands with merkle_root = R2
+       R2 is no longer the latest root, but it is still in the history ✓ → settle succeeds
+```
+
+Ali's `R2` went stale the moment Hasan deposited, but his proof is still correct: his note was in the tree at `R2`, and `R2` was a real root. The history lets settle accept it.
+
+Why more than one root: proving takes about a minute. Ali builds his path against `R2` and starts proving; meanwhile Hasan deposits and the root becomes `R3`. With a single valid root, Ali's proof would be rejected although his note is fine, and under steady traffic every proof would arrive stale (livelock). With 100 known roots, Ali's proof stays valid until 100 more inserts. If more inserts than that happen while he proves, settle rejects the root; his note is still fine, he refreshes the path and proves again. Size N so that inserts per second × prove time stays well below it. The root history plays no part in computing roots (that is the frontier's job). Old notes are unaffected: every new root covers every leaf ever inserted, so a note from long ago is proven against a current root.
+
+**Nullifier**{ #nullifier }
 : `Poseidon(secret, leaf, mint)`, a one-time tag revealed when spending. The same note always yields the same nullifier, so a second spend is detectable without revealing which note it was.
 
 **Poseidon**
@@ -157,7 +224,7 @@
 **Private inputs (witness)**
 : The hidden data the guest reads: secret, balance, path, and so on. Never revealed by the proof.
 
-**Prover vs verifier**
+**Prover vs verifier**{ #prover-vs-verifier }
 : The prover (host plus prover network) does the heavy work of producing a proof. The verifier (the Solana program) only checks it, which is cheap.
 
 **SP1**
